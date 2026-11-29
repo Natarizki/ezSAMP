@@ -59,8 +59,8 @@ android {
         applicationId "com.sampmobile.launcher"
         minSdk 24
         targetSdk 35
-        versionCode 10009
-        versionName "1.0.0.108"
+        versionCode 10010
+        versionName "1.0.0.109"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 

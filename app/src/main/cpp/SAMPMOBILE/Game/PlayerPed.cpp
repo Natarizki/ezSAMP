@@ -722,8 +722,15 @@ uint EnsureValidPedModelPrototype(uint uiModel)
 
 void CPlayerPed::RememberServerSkin(int baseSkin, int customSkin)
 {
-	m_iFallbackSkin = baseSkin;
-	m_iServerSkin = artwork::isCustomSkinId(customSkin) ? customSkin : baseSkin;
+	const int32_t candidateCustom = artwork::isCustomSkinId(customSkin)
+		? customSkin
+		: ((customSkin == 0 && artwork::isCustomSkinId(baseSkin)) ? baseSkin : 0);
+	const int32_t manifestFb = (candidateCustom != 0)
+		? artwork::ArtworkManager::instance().resolveFallbackSkinModel(candidateCustom)
+		: artwork::kFallbackSkinModelId;
+	const artwork::ServerSkinSpec spec = artwork::normalizeServerSkinPair(baseSkin, customSkin, manifestFb);
+	m_iServerSkin = spec.serverSkin;
+	m_iFallbackSkin = spec.fallbackSkin;
 }
 
 void CPlayerPed::SetSkin(int baseSkin, int customSkin)
@@ -762,15 +769,7 @@ void CPlayerPed::RevertCustomSkinBeforeUnload()
 
 void CPlayerPed::SetModelIndex(uint uiModel)
 {
-	if (artwork::isCustomSkinId(static_cast<int>(uiModel))) {
-		const int baseSkin = (m_iFallbackSkin >= 0 && !artwork::isCustomSkinId(m_iFallbackSkin)
-			&& !artwork::isInternalCustomSlot(m_iFallbackSkin))
-			? m_iFallbackSkin
-			: artwork::ArtworkManager::instance().resolveFallbackSkinModel(static_cast<int32_t>(uiModel));
-		SetSkin(baseSkin, static_cast<int>(uiModel));
-		return;
-	}
-	if (!artwork::isInternalCustomSlot(static_cast<int>(uiModel))) {
+	if (artwork::shouldTrackEngineModelAsBaseSkin(static_cast<int32_t>(uiModel))) {
 		m_iServerSkin = static_cast<int>(uiModel);
 		m_iFallbackSkin = static_cast<int>(uiModel);
 	}

@@ -19,8 +19,15 @@ CActor::CActor(int iSkin, float fX, float fY, float fZ, float fAngle, int iCusto
 	m_actor = nullptr;
 	m_gtaId = 0;
 	m_invulnerable = false;
-	m_iFallbackSkin = iSkin;
-	m_iServerSkin = artwork::isCustomSkinId(iCustomSkin) ? iCustomSkin : iSkin;
+	const int32_t candidateCustom = artwork::isCustomSkinId(iCustomSkin)
+		? iCustomSkin
+		: ((iCustomSkin == 0 && artwork::isCustomSkinId(iSkin)) ? iSkin : 0);
+	const int32_t manifestFb = (candidateCustom != 0)
+		? artwork::ArtworkManager::instance().resolveFallbackSkinModel(candidateCustom)
+		: artwork::kFallbackSkinModelId;
+	const artwork::ServerSkinSpec skinSpec = artwork::normalizeServerSkinPair(iSkin, iCustomSkin, manifestFb);
+	m_iFallbackSkin = skinSpec.fallbackSkin;
+	m_iServerSkin = skinSpec.serverSkin;
 	iSkin = ResolveEffectivePedSkin(iSkin, iCustomSkin);
 
 	if (!IsValidPedModel(iSkin)) {

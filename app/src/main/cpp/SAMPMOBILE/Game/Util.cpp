@@ -530,17 +530,21 @@ sa::CBaseModelInfo* GetModelInfoByID(int iModelID)
 
 int ResolveEffectivePedSkin(int baseSkin, int customSkin)
 {
-	if (artwork::isCustomSkinId(customSkin)) {
-		const int32_t slot = artwork::ArtworkManager::instance().ensureCustomSkinLoaded(customSkin);
+	const int32_t candidateCustom = artwork::isCustomSkinId(customSkin)
+		? customSkin
+		: ((customSkin == 0 && artwork::isCustomSkinId(baseSkin)) ? baseSkin : 0);
+	const int32_t manifestFb = (candidateCustom != 0)
+		? artwork::ArtworkManager::instance().resolveFallbackSkinModel(candidateCustom)
+		: artwork::kFallbackSkinModelId;
+	const artwork::ServerSkinSpec spec = artwork::normalizeServerSkinPair(baseSkin, customSkin, manifestFb);
+	if (spec.isCustom) {
+		const int32_t slot = artwork::ArtworkManager::instance().ensureCustomSkinLoaded(spec.serverSkin);
 		if (slot >= 0 && IsValidPedModel(static_cast<uint>(slot))) {
 			return slot;
 		}
-		return baseSkin;
+		return spec.fallbackSkin;
 	}
-	if (artwork::isInternalCustomSlot(customSkin) && IsValidPedModel(static_cast<uint>(customSkin))) {
-		return customSkin;
-	}
-	return baseSkin;
+	return spec.fallbackSkin;
 }
 
 bool IsExistInfoForModel(int iModelID)

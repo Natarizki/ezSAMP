@@ -1382,6 +1382,52 @@ static void testLooseDiskCacheIndexPrecedenceAndCaseSensitivity()
 	fs::remove_all(base, ec);
 }
 
+static void testSkinSlotAndProtocolIdDisambiguation()
+{
+	// Regression guard: internal relocated engine slots [26500..32767] overlap numerically with
+	// 0.3.DL server custom skin IDs [20001..30000] across [26500..30000]. Engine-slot setters
+	// (CPlayerPed::SetModelIndex) must never misinterpret an allocated internal slot (e.g. 28277)
+	// as an unknown server skin ID and clobber remote players / NPCs to CJ (model 0).
+	CHECK(isCustomSkinId(28277));
+	CHECK(isInternalCustomSlot(28277));
+	CHECK(!shouldTrackEngineModelAsBaseSkin(26500));
+	CHECK(!shouldTrackEngineModelAsBaseSkin(28277));
+	CHECK(!shouldTrackEngineModelAsBaseSkin(30000));
+	CHECK(!shouldTrackEngineModelAsBaseSkin(32767));
+	CHECK(shouldTrackEngineModelAsBaseSkin(0));
+	CHECK(shouldTrackEngineModelAsBaseSkin(133));
+	CHECK(shouldTrackEngineModelAsBaseSkin(299));
+
+	// Standard 0.3.DL / open.mp wire pair: (baseSkin=133, customSkin=20001)
+	{
+		const ServerSkinSpec s = normalizeServerSkinPair(133, 20001, 29);
+		CHECK(s.isCustom);
+		CHECK_EQ(s.serverSkin, 20001);
+		CHECK_EQ(s.fallbackSkin, 133);
+	}
+	// Wire pair with baseSkin=0 but non-zero manifest baseId (e.g. AddCharModel(133, 20009, ...))
+	{
+		const ServerSkinSpec s = normalizeServerSkinPair(0, 20009, 133);
+		CHECK(s.isCustom);
+		CHECK_EQ(s.serverSkin, 20009);
+		CHECK_EQ(s.fallbackSkin, 133);
+	}
+	// Legacy single-field custom skin: (baseSkin=20001, customSkin=0)
+	{
+		const ServerSkinSpec s = normalizeServerSkinPair(20001, 0, 133);
+		CHECK(s.isCustom);
+		CHECK_EQ(s.serverSkin, 20001);
+		CHECK_EQ(s.fallbackSkin, 133);
+	}
+	// Standard GTA skin: (baseSkin=193, customSkin=0)
+	{
+		const ServerSkinSpec s = normalizeServerSkinPair(193, 0, 0);
+		CHECK(!s.isCustom);
+		CHECK_EQ(s.serverSkin, 193);
+		CHECK_EQ(s.fallbackSkin, 193);
+	}
+}
+
 int main()
 {
 	testCrc32AndHelpers();
@@ -1395,5 +1441,6 @@ int main()
 	testTxdMip0TruncatedAndStreaming();
 	testLzma1DirectChunkDecoder();
 	testLooseDiskCacheIndexPrecedenceAndCaseSensitivity();
+	testSkinSlotAndProtocolIdDisambiguation();
 	return check::finish();
 }

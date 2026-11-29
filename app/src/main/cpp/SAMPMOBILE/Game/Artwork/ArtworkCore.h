@@ -164,6 +164,40 @@ constexpr bool isInternalCustomSlot(int32_t slot) noexcept
 	return slot >= kInternalSlotBegin && slot < kInternalSlotEnd;
 }
 
+// Engine-level SetModelIndex receives an already-resolved GTA model index (0..311 or relocated
+// internal slot [26500..32767]). Because [26500..30000] numerically overlaps protocol custom skin
+// IDs [20001..30000], engine-slot setters must NEVER re-interpret internal slots as server skin IDs.
+constexpr bool shouldTrackEngineModelAsBaseSkin(int32_t engineModelId) noexcept
+{
+	return engineModelId >= 0 && !isInternalCustomSlot(engineModelId);
+}
+
+struct ServerSkinSpec {
+	int32_t serverSkin = 0;
+	int32_t fallbackSkin = 0;
+	bool isCustom = false;
+};
+
+// Normalizes (wireBaseSkin, wireCustomSkin) from 0.3.DL / open.mp RPCs into canonical serverSkin
+// and safe GTA base fallback skin without confusing relocated internal slots [26500..32767].
+constexpr ServerSkinSpec normalizeServerSkinPair(
+	int32_t wireBaseSkin, int32_t wireCustomSkin, int32_t manifestFallback = kFallbackSkinModelId) noexcept
+{
+	const int32_t cleanManifestFallback =
+		(manifestFallback >= 0 && manifestFallback < kMinCustomSkinId) ? manifestFallback : kFallbackSkinModelId;
+	if (isCustomSkinId(wireCustomSkin)) {
+		const int32_t fb = (wireBaseSkin > 0 && wireBaseSkin < kMinCustomSkinId)
+			? wireBaseSkin
+			: ((wireBaseSkin == 0 && cleanManifestFallback > 0) ? cleanManifestFallback
+				: ((wireBaseSkin == 0) ? 0 : cleanManifestFallback));
+		return ServerSkinSpec{wireCustomSkin, fb, true};
+	}
+	if (wireCustomSkin == 0 && isCustomSkinId(wireBaseSkin)) {
+		return ServerSkinSpec{wireBaseSkin, cleanManifestFallback, true};
+	}
+	return ServerSkinSpec{wireBaseSkin, wireBaseSkin, false};
+}
+
 // Reinterpret wire uint16 model IDs (e.g. SetObjectMaterial / TextDraw) where negative
 // custom object IDs (-30000..-1000) arrive as two's-complement int16_t bits while custom
 // skins (20001..30000) stay positive.

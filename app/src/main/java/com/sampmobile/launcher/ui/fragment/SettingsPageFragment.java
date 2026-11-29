@@ -583,15 +583,21 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     }
 
     private void ensureCategoryLoaded(int catIdx) {
-        if (catIdx < 0 || catIdx >= categoryLoaded.length || categoryLoaded[catIdx]) {
+        if (catIdx < 0 || catIdx >= categoryLoaded.length) {
+            return;
+        }
+        if (catIdx == CAT_SCREENSHOTS) {
+            categoryLoaded[catIdx] = true;
+            screenshotController.refresh();
+            return;
+        }
+        if (categoryLoaded[catIdx]) {
             return;
         }
         categoryLoaded[catIdx] = true;
         if (catIdx == CAT_GAMEDATA) {
             gameDataController.refreshVerification();
             artworkCacheController.refresh();
-        } else if (catIdx == CAT_SCREENSHOTS) {
-            screenshotController.refresh();
         } else if (catIdx == CAT_HELP_ABOUT) {
             diagnosticsController.refresh();
             populateHelpAndAbout();

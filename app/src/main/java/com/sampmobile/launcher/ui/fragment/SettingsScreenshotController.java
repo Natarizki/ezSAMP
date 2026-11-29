@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.signature.ObjectKey;
 import com.sampmobile.launcher.R;
 import com.sampmobile.launcher.utils.LauncherThemeManager;
 
@@ -47,6 +48,7 @@ final class SettingsScreenshotController {
     private final SettingsPageFragment host;
     private final List<File> screenshotFiles = new ArrayList<>();
     private ScreenshotAdapter screenshotAdapter;
+    private RecyclerView rvScreenshots;
     private TextView tvSummary;
     private TextView tvEmpty;
 
@@ -57,10 +59,10 @@ final class SettingsScreenshotController {
     void bindViews(View root) {
         tvSummary = root.findViewById(R.id.tv_screenshots_summary);
         tvEmpty = root.findViewById(R.id.tv_screenshots_empty);
-        RecyclerView rv = root.findViewById(R.id.rv_screenshots);
-        rv.setLayoutManager(new GridLayoutManager(host.requireContext(), 2));
+        rvScreenshots = root.findViewById(R.id.rv_screenshots);
+        rvScreenshots.setLayoutManager(new GridLayoutManager(host.requireContext(), 2));
         screenshotAdapter = new ScreenshotAdapter();
-        rv.setAdapter(screenshotAdapter);
+        rvScreenshots.setAdapter(screenshotAdapter);
     }
 
     void notifyThemeChanged() {
@@ -88,6 +90,7 @@ final class SettingsScreenshotController {
             if (files != null) {
                 Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
                 for (File f : files) {
+                    if (f.length() <= 0) continue;
                     list.add(f);
                     totalBytes += f.length();
                 }
@@ -100,10 +103,18 @@ final class SettingsScreenshotController {
                     screenshotFiles.clear();
                     screenshotFiles.addAll(list);
                     screenshotAdapter.notifyDataSetChanged();
-                    tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-                    tvSummary.setText(String.format(Locale.US,
-                            I18n.tr("共 %d 张截图 (%.2f MB) · 点击图片可放大预览或保存到手机相册"),
-                            list.size(), finalBytes / (1024.0 * 1024.0)));
+                    boolean empty = list.isEmpty();
+                    tvEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+                    if (rvScreenshots != null) {
+                        rvScreenshots.setVisibility(empty ? View.GONE : View.VISIBLE);
+                    }
+                    if (empty) {
+                        tvSummary.setText(I18n.tr("共 0 张截图"));
+                    } else {
+                        tvSummary.setText(String.format(Locale.US,
+                                I18n.tr("共 %d 张截图 (%.2f MB) · 点击图片可放大预览或保存到手机相册"),
+                                list.size(), finalBytes / (1024.0 * 1024.0)));
+                    }
                 });
             }
         });
@@ -327,7 +338,11 @@ final class SettingsScreenshotController {
         public void onBindViewHolder(@NonNull VH h, int position) {
             File file = screenshotFiles.get(position);
             int accentColor = LauncherThemeManager.getAccentColor(h.itemView.getContext());
-            Glide.with(host).load(file).centerCrop().into(h.ivThumb);
+            Glide.with(host)
+                    .load(file)
+                    .signature(new ObjectKey(file.lastModified() + "_" + file.length()))
+                    .centerCrop()
+                    .into(h.ivThumb);
             String dateStr = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(file.lastModified()));
             h.tvTitle.setText(dateStr);
             boolean isClean = file.getName().contains("_game");
