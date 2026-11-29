@@ -17,7 +17,7 @@
 
 CVehiclePool::CVehiclePool()
 {
-	m_iLastVehicleID = 0;
+	m_iLastVehicleID = -1;
 	for (int i = 0; i < MAX_VEHICLES; i++) {
 		m_pVehicles[i] = nullptr;
 		m_bVehicleSlotState[i] = false;
@@ -39,10 +39,14 @@ CVehiclePool::~CVehiclePool()
 
 void CVehiclePool::Process()
 {
+	if (m_iLastVehicleID < 0) {
+		return;
+	}
 	uint32_t dwThisTick = GetTickCount();
 	int unoccupiedSent = 0;
 
-	for (VEHICLEID VehicleID = 0; VehicleID <= m_iLastVehicleID; VehicleID++) {
+	for (int vehIdx = 0; vehIdx <= m_iLastVehicleID && vehIdx < MAX_VEHICLES; vehIdx++) {
+		const VEHICLEID VehicleID = static_cast<VEHICLEID>(vehIdx);
 		if (m_bVehicleSlotState[VehicleID] && m_bIsActive[VehicleID]) {
 			if (m_bIsWasted[VehicleID] && (dwThisTick - m_dwWastedTime[VehicleID]) > 15000) {
 				Delete(VehicleID);
@@ -153,7 +157,7 @@ void CVehiclePool::Process()
 
 void CVehiclePool::ProcessLicensePlates()
 {
-	for (VEHICLEID id = 0; id < MAX_VEHICLES; ++id) {
+	for (int id = 0; id <= m_iLastVehicleID && id < MAX_VEHICLES; ++id) {
 		if (m_bVehicleSlotState[id] && m_pVehicles[id]) {
 			m_pVehicles[id]->ProcessLicensePlate();
 		}
@@ -268,7 +272,7 @@ bool CVehiclePool::Delete(VEHICLEID VehicleID)
 		}
 	}
 
-	for (int i = 0; i < MAX_VEHICLES; i++) {
+	for (int i = 0; i <= m_iLastVehicleID && i < MAX_VEHICLES; i++) {
 		if (i != (int) VehicleID && m_bVehicleSlotState[i] && m_pVehicles[i] && m_pVehicles[i]->m_pTrailer == pVehicle) {
 			m_pVehicles[i]->DetachTrailer();
 			m_pVehicles[i]->SetTrailer(nullptr);
@@ -302,7 +306,7 @@ bool CVehiclePool::Delete(VEHICLEID VehicleID)
 
 void CVehiclePool::FindLastVehicleID()
 {
-	int iLastVehicleID = 0;
+	int iLastVehicleID = -1;
 	for (int i = 0; i < MAX_VEHICLES; i++) {
 		if (m_bVehicleSlotState[i]) {
 			iLastVehicleID = i;
@@ -361,16 +365,14 @@ VEHICLEID CVehiclePool::FindNearestToLocalPlayerPed()
 	float fThisDistance;
 	VEHICLEID ClosestSoFar = INVALID_VEHICLE_ID;
 
-	VEHICLEID x = 0;
-	while (x < MAX_VEHICLES) {
+	for (int x = 0; x <= m_iLastVehicleID && x < MAX_VEHICLES; ++x) {
 		if (m_bVehicleSlotState[x] && m_bIsActive[x]) {
 			fThisDistance = m_pVehicles[x]->GetDistanceFromLocalPlayerPed();
 			if (fThisDistance < fLeastDistance) {
 				fLeastDistance = fThisDistance;
-				ClosestSoFar = x;
+				ClosestSoFar = static_cast<VEHICLEID>(x);
 			}
 		}
-		x++;
 	}
 
 	return ClosestSoFar;

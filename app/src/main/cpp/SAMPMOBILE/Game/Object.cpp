@@ -529,6 +529,9 @@ void CObject::Process(float fElapsedTime)
 					m_iModel, m_iPinnedColSlot,
 					(int) pData->m_nNumSpheres, (int) pData->m_nNumBoxes,
 					(int) pData->m_nNumLines, (int) pData->m_nNumTriangles);
+			// Refresh repeat-sector registration once collision bounds arrive.
+			m_entity->Remove();
+			m_entity->Add();
 		}
 		if (!pColModel || pColModel->m_bIsSingleColDataAlloc
 				|| pColModel->m_pColData != nullptr

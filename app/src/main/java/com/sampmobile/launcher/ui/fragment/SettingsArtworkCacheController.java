@@ -112,7 +112,7 @@ final class SettingsArtworkCacheController {
         if (btnImport == null || !host.isAdded()) return;
         btnImport.setBackgroundResource(R.drawable.launcher_btn_primary);
         btnImport.setBackgroundTintList(ColorStateList.valueOf(accentColor));
-        btnImport.setTextColor(host.requireContext().getResources().getColor(R.color.launcher_on_accent));
+        btnImport.setTextColor(com.sampmobile.launcher.utils.LauncherThemeManager.getOnAccentColor(accentColor));
     }
 
     void refresh() {

@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/panel_multiplayer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -15,7 +13,7 @@
         android:orientation="vertical"
         android:padding="@dimen/_12sdp">
 
-        <!-- 卡片：角色与服务器兼容 -->
+        <!-- 卡片 1：身份与协议 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -26,21 +24,14 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/_6sdp"
+                android:tag="theme_accent_text"
                 android:text="@string/ui_settings_panel_multiplayer_001"
                 android:textColor="@color/launcher_accent"
                 android:textSize="@dimen/_9ssp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_2sdp"
-                android:layout_marginBottom="@dimen/_8sdp"
-                android:text="@string/ui_settings_panel_multiplayer_002"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp" />
-
-            <!-- 默认游戏昵称 -->
+            <!-- 默认昵称 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -94,37 +85,22 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 客户端协议版本 -->
+            <!-- 协议版本 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingVertical="@dimen/_6sdp">
+                android:paddingVertical="@dimen/_7sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_multiplayer_006"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_007"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_multiplayer_006"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaOptionView
                     android:id="@+id/samp_version"
@@ -137,7 +113,7 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 服务器文字编码 -->
+            <!-- 文字编码 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -175,7 +151,6 @@
                     android:layout_height="@dimen/_26sdp" />
             </LinearLayout>
 
-            <!-- 隐藏的旧字段兼容占位 -->
             <RelativeLayout
                 android:id="@+id/game_version_layout"
                 android:layout_width="match_parent"
@@ -188,562 +163,62 @@
             </RelativeLayout>
         </LinearLayout>
 
-        <!-- 卡片：启动器外观与主题（自定义背景 + 主题配色） -->
+        <!-- 卡片 2：版本与更新 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/_10sdp"
             android:background="@drawable/launcher_card"
-            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:padding="@dimen/_12sdp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:tag="theme_accent_text"
-                android:text="@string/ui_settings_panel_multiplayer_024"
-                android:textColor="@color/launcher_accent"
-                android:textSize="@dimen/_9ssp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_2sdp"
-                android:layout_marginBottom="@dimen/_8sdp"
-                android:text="@string/ui_settings_panel_multiplayer_025"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp" />
-
-            <!-- 启动器自定义背景壁纸 -->
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingVertical="@dimen/_4sdp">
-
-                <FrameLayout
-                    android:id="@+id/fl_backdrop_preview"
-                    android:layout_width="@dimen/_74sdp"
-                    android:layout_height="@dimen/_42sdp"
-                    android:layout_marginEnd="@dimen/_10sdp"
-                    android:background="@drawable/launcher_img_clip"
-                    android:clipToOutline="true">
-
-                    <ImageView
-                        android:id="@+id/iv_backdrop_preview"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:importantForAccessibility="no"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/launcher_backdrop" />
-
-                    <View
-                        android:id="@+id/v_backdrop_preview_scrim"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@color/ui_backdrop_scrim" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_multiplayer_033"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_backdrop_status"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_034"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="@dimen/_10sdp">
 
                 <TextView
-                    android:id="@+id/btn_backdrop_pick"
-                    android:tag="theme_accent_bg"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:background="@drawable/launcher_btn_primary"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_9sdp"
-                    android:text="@string/ui_settings_panel_multiplayer_035"
-                    android:textColor="@color/launcher_on_accent"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_backdrop_reset"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginStart="@dimen/_5sdp"
-                    android:background="@drawable/launcher_btn_danger"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_8sdp"
-                    android:text="@string/ui_settings_panel_multiplayer_036"
-                    android:textColor="@color/launcher_danger"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- 背景压暗遮罩滑条 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_6sdp"
-                android:layout_marginBottom="@dimen/_8sdp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ui_settings_panel_multiplayer_037"
-                    android:textColor="@color/launcher_text"
-                    android:textSize="@dimen/_8ssp"
-                    android:textStyle="bold" />
-
-                <com.sampmobile.launcher.ui.widget.GtaSaSliderView
-                    android:id="@+id/slider_backdrop_dim"
-                    android:layout_width="@dimen/_140sdp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:stepSize="1"
-                    android:value="35"
-                    android:valueFrom="0"
-                    android:valueTo="85" />
-
-                <TextView
-                    android:id="@+id/tv_backdrop_dim_val"
-                    android:layout_width="@dimen/_34sdp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
                     android:tag="theme_accent_text"
-                    android:text="35%"
+                    android:text="@string/settings_update_card_title"
                     android:textColor="@color/launcher_accent"
-                    android:textSize="@dimen/_8ssp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/launcher_stroke" />
-
-            <!-- 启动器主题配色 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_9sdp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/btn_theme_gold"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_4sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_026"
-                    android:textColor="#FFAE1A"
-                    android:textSize="@dimen/_7ssp"
+                    android:textSize="@dimen/_9ssp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btn_theme_cyan"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_4sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_027"
-                    android:textColor="#18DCFF"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_theme_green"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_4sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_028"
-                    android:textColor="#2ECC71"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_theme_red"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_4sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_029"
-                    android:textColor="#FF4757"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_theme_purple"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_4sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_030"
-                    android:textColor="#A55EEA"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_theme_blue"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_weight="1"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:text="@string/ui_settings_panel_multiplayer_031"
-                    android:textColor="#3788FF"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_8sdp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
+                    android:id="@+id/tv_general_version_line"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/ui_settings_panel_multiplayer_032"
+                    android:layout_marginTop="@dimen/_2sdp"
                     android:textColor="@color/launcher_text"
-                    android:textSize="@dimen/_8ssp"
+                    android:textSize="@dimen/_9ssp"
                     android:textStyle="bold" />
-
-                <com.sampmobile.launcher.ui.widget.GtaSaSliderView
-                    android:id="@+id/slider_theme_hue"
-                    android:layout_width="@dimen/_140sdp"
-                    android:layout_height="@dimen/_24sdp"
-                    android:stepSize="1"
-                    android:value="38"
-                    android:valueFrom="0"
-                    android:valueTo="360" />
 
                 <TextView
-                    android:id="@+id/tv_theme_hue_val"
-                    android:layout_width="@dimen/_34sdp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:tag="theme_accent_text"
-                    android:text="38°"
-                    android:textColor="@color/launcher_accent"
-                    android:textSize="@dimen/_8ssp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="@dimen/_1sdp"
+                    android:text="@string/settings_update_card_desc"
+                    android:textColor="@color/launcher_text_dim"
+                    android:textSize="@dimen/_7ssp" />
             </LinearLayout>
-        </LinearLayout>
-
-        <!-- 卡片：连接与数据同步 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/_10sdp"
-            android:background="@drawable/launcher_card"
-            android:orientation="vertical"
-            android:padding="@dimen/_12sdp">
 
             <TextView
+                android:id="@+id/btn_check_update_quick"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/ui_settings_panel_multiplayer_010"
-                android:textColor="@color/launcher_accent"
-                android:textSize="@dimen/_9ssp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_2sdp"
-                android:layout_marginBottom="@dimen/_8sdp"
-                android:text="@string/ui_settings_panel_multiplayer_011"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp" />
-
-            <!-- 快速连接 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingVertical="@dimen/_6sdp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_multiplayer_012"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_013"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/fastconnect_switch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:thumb="@drawable/ic_thumb"
-                    android:track="@drawable/bg_track" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/launcher_stroke" />
-
-            <!-- 下载服务器自定义模型 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingVertical="@dimen/_6sdp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_multiplayer_014"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_015"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/dlmodels_switch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:thumb="@drawable/ic_thumb"
-                    android:track="@drawable/bg_track" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/launcher_stroke" />
-
-            <!-- 保留本地数据包修改 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="@dimen/_6sdp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_multiplayer_016"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_017"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/modify_switch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:thumb="@drawable/ic_thumb"
-                    android:track="@drawable/bg_track" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- 卡片：0.3.DL 自定义模型缓存管理 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/_10sdp"
-            android:background="@drawable/launcher_card"
-            android:orientation="vertical"
-            android:padding="@dimen/_12sdp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="theme_accent_text"
-                        android:text="@string/ui_settings_panel_multiplayer_018"
-                        android:textColor="@color/launcher_accent"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_dl_cache_summary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_2sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_019"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_8ssp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_multiplayer_020"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/btn_dl_cache_import"
-                    android:tag="theme_accent_bg"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_5sdp"
-                    android:background="@drawable/launcher_btn_primary"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_8sdp"
-                    android:text="@string/ui_settings_panel_multiplayer_021"
-                    android:textColor="@color/launcher_on_accent"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_dl_cache_import_folder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_5sdp"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_8sdp"
-                    android:text="@string/ui_settings_panel_multiplayer_042"
-                    android:textColor="@color/launcher_text"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_dl_cache_refresh"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:layout_marginEnd="@dimen/_5sdp"
-                    android:background="@drawable/launcher_btn_outline"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_8sdp"
-                    android:text="@string/refresh"
-                    android:textColor="@color/launcher_text"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btn_dl_cache_clear_all"
-                    android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
-                    android:background="@drawable/launcher_btn_danger"
-                    android:gravity="center"
-                    android:paddingHorizontal="@dimen/_8sdp"
-                    android:text="@string/ui_settings_panel_multiplayer_022"
-                    android:textColor="@color/launcher_danger"
-                    android:textSize="@dimen/_7ssp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tv_dl_cache_empty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_8sdp"
-                android:background="@drawable/ui_item_bg"
+                android:layout_height="@dimen/_28sdp"
+                android:background="@drawable/launcher_btn_primary"
                 android:gravity="center"
-                android:padding="@dimen/_8sdp"
-                android:text="@string/ui_settings_panel_multiplayer_023"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/ll_dl_cache_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_8sdp"
-                android:orientation="vertical" />
+                android:paddingHorizontal="@dimen/_14sdp"
+                android:tag="theme_accent_bg"
+                android:text="@string/settings_update_btn"
+                android:textColor="@color/launcher_on_accent"
+                android:textSize="@dimen/_8ssp"
+                android:textStyle="bold" />
         </LinearLayout>
 
     </LinearLayout>

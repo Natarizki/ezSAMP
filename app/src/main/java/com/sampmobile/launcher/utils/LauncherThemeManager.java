@@ -34,8 +34,10 @@ import java.util.List;
 
 public class LauncherThemeManager {
     public static final String PREF_HUE = "launcher_theme_hue";
+    public static final String PREF_COLOR = "launcher_theme_color";
     public static final int DEFAULT_HUE = 38; // Classic GTA/SAMP Gold (#F2B32C)
     public static final int XML_DEFAULT_ACCENT = 0xFFF2B32C;
+    public static final int DEFAULT_RGB24 = 0xF2B32C;
 
     private static final int TAG_THEME_ROLE = R.id.tag_theme_role;
     private static final String ROLE_ACCENT_TEXT = "role_accent_text";
@@ -60,30 +62,101 @@ public class LauncherThemeManager {
     }
 
     public static int getHue(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences("samp_settings", Context.MODE_PRIVATE);
-        return prefs.getInt(PREF_HUE, DEFAULT_HUE);
+        float[] hsv = new float[3];
+        Color.colorToHSV(getAccentColor(context), hsv);
+        return Math.round(hsv[0]) % 360;
+    }
+
+    public static void getHsv(Context context, float[] outHsv) {
+        Color.colorToHSV(getAccentColor(context), outHsv);
+    }
+
+    public static int sanitizeAccentColor(int color) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(0xFF000000 | (color & 0xFFFFFF), hsv);
+        // Guarantee readable luminance against dark obsidian (#070608 / #17161A) cards
+        if (hsv[2] < 0.42f) {
+            hsv[2] = 0.42f;
+        }
+        return Color.HSVToColor(hsv);
     }
 
     public static void setHue(Context context, int hue) {
         int clamped = Math.max(0, Math.min(360, hue));
+        setAccentColor(context, hueToAccentColor(clamped));
+    }
+
+    public static void setHsv(Context context, float h, float s, float v) {
+        float ch = ((h % 360f) + 360f) % 360f;
+        float cs = Math.max(0f, Math.min(1f, s));
+        float cv = Math.max(0.42f, Math.min(1f, v));
+        setAccentColor(context, Color.HSVToColor(new float[]{ch, cs, cv}));
+    }
+
+    public static void setAccentColor(Context context, int color) {
+        int safeArgb = sanitizeAccentColor(color);
+        int rgb24 = safeArgb & 0xFFFFFF;
+        float[] hsv = new float[3];
+        Color.colorToHSV(safeArgb, hsv);
+        int hue = Math.round(hsv[0]) % 360;
+
         context.getSharedPreferences("samp_settings", Context.MODE_PRIVATE)
                 .edit()
-                .putInt(PREF_HUE, clamped)
+                .putInt(PREF_COLOR, rgb24)
+                .putInt(PREF_HUE, hue)
                 .apply();
-        ClientSettings.setAsync(context, PREF_HUE, clamped);
-        int accent = getAccentColor(context);
+        ClientSettings.setAsync(context, PREF_COLOR, rgb24);
+        ClientSettings.setAsync(context, PREF_HUE, hue);
         for (ThemeListener l : new ArrayList<>(sListeners)) {
-            l.onThemeColorChanged(accent);
+            l.onThemeColorChanged(safeArgb);
         }
     }
 
+    public static void resetDefaults(Context context) {
+        setAccentColor(context, XML_DEFAULT_ACCENT);
+    }
+
     public static int hueToAccentColor(int hue) {
-        float[] hsv = new float[]{hue % 360, 0.84f, 0.96f};
+        float[] hsv = new float[]{((hue % 360) + 360) % 360, 0.84f, 0.96f};
         return Color.HSVToColor(hsv);
     }
 
+    public static int getAccentRgb24(Context context) {
+        return getAccentColor(context) & 0xFFFFFF;
+    }
+
     public static int getAccentColor(Context context) {
-        return hueToAccentColor(getHue(context));
+        SharedPreferences prefs = context.getSharedPreferences("samp_settings", Context.MODE_PRIVATE);
+        if (prefs.contains(PREF_COLOR)) {
+            int rgb24 = prefs.getInt(PREF_COLOR, DEFAULT_RGB24) & 0xFFFFFF;
+            return sanitizeAccentColor(0xFF000000 | rgb24);
+        }
+        return hueToAccentColor(prefs.getInt(PREF_HUE, DEFAULT_HUE));
+    }
+
+    public static int getOnAccentColor(int accentColor) {
+        double lum = 0.299 * Color.red(accentColor)
+                + 0.587 * Color.green(accentColor)
+                + 0.114 * Color.blue(accentColor);
+        return lum >= 145.0 ? 0xFF15110A : 0xFFF4F2EE;
+    }
+
+    public static String formatHex(int color) {
+        return String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF);
+    }
+
+    public static Integer parseHexColor(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.startsWith("#")) s = s.substring(1);
+        else if (s.startsWith("0x") || s.startsWith("0X")) s = s.substring(2);
+        if (s.length() != 6) return null;
+        try {
+            int rgb = Integer.parseInt(s, 16) & 0xFFFFFF;
+            return sanitizeAccentColor(0xFF000000 | rgb);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public static int getAccentColorAlpha(Context context, int alpha) {
@@ -228,6 +301,10 @@ public class LauncherThemeManager {
                 ((TextView) root).setTextColor(accentColor);
             } else if ("theme_accent_bg".equals(t)) {
                 root.setBackgroundTintList(ColorStateList.valueOf(accentColor));
+                if (root instanceof TextView) {
+                    ((TextView) root).setTextColor(getOnAccentColor(accentColor));
+                }
+                return;
             } else if ("theme_accent_btn".equals(t) && root instanceof MaterialButton) {
                 MaterialButton mb = (MaterialButton) root;
                 mb.setTextColor(accentColor);

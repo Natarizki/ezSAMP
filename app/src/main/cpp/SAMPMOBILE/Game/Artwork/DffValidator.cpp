@@ -1278,17 +1278,25 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 				const UvBounds& b = bounds[i];
 				if (!b.has) continue;
 				if (std::max(std::fabs(b.minU), std::fabs(b.maxU)) > 16.0f) {
-					const float su = std::trunc((b.minU + b.maxU) * 0.5f);
-					if (std::fabs(su) >= 1.0f) {
-						shiftU[i] = su;
-						anyShift = true;
+					const double midU = (static_cast<double>(b.minU) + static_cast<double>(b.maxU)) * 0.5;
+					const double suD = std::trunc(midU);
+					if (std::isfinite(suD) && std::fabs(suD) >= 1.0 && std::fabs(suD) <= 3.4e38) {
+						const float su = static_cast<float>(suD);
+						if (std::isfinite(su) && std::fabs(su) >= 1.0f) {
+							shiftU[i] = su;
+							anyShift = true;
+						}
 					}
 				}
 				if (std::max(std::fabs(b.minV), std::fabs(b.maxV)) > 16.0f) {
-					const float sv = std::trunc((b.minV + b.maxV) * 0.5f);
-					if (std::fabs(sv) >= 1.0f) {
-						shiftV[i] = sv;
-						anyShift = true;
+					const double midV = (static_cast<double>(b.minV) + static_cast<double>(b.maxV)) * 0.5;
+					const double svD = std::trunc(midV);
+					if (std::isfinite(svD) && std::fabs(svD) >= 1.0 && std::fabs(svD) <= 3.4e38) {
+						const float sv = static_cast<float>(svD);
+						if (std::isfinite(sv) && std::fabs(sv) >= 1.0f) {
+							shiftV[i] = sv;
+							anyShift = true;
+						}
 					}
 				}
 			}

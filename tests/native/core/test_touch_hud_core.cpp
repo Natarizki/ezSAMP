@@ -445,17 +445,41 @@ void testPcSampDirectionalQuantizationAndSpectating()
 	quantizeJoystickToPcSamp(0, 0, sLR, sUD);
 	EXPECT(sLR == 0 && sUD == 0);
 
-	// Inside deadzone / micro-tilt (< 32) -> 0
+	// Inside deadzone / gentle tilt (< 36% = 46/128) -> 0 discrete server key
 	quantizeJoystickToPcSamp(18, -20, sLR, sUD);
 	EXPECT(sLR == 0 && sUD == 0);
+	quantizeJoystickToPcSamp(-38, 0, sLR, sUD);
+	EXPECT(sLR == 0 && sUD == 0);
 
-	// Slight 15-degree thumb drift while pushing UP -> pure KEY_UP (-128), no cross-axis leak!
+	// 15-degree and 30-degree thumb rotation while pushing UP -> pure KEY_UP (-128), NO false KEY_LEFT/KEY_RIGHT!
 	quantizeJoystickToPcSamp(28, -110, sLR, sUD);
 	EXPECT(sLR == 0 && sUD == -128);
+	quantizeJoystickToPcSamp(-55, -95, sLR, sUD); // ~30 deg left of straight up (< 35 deg threshold)
+	EXPECT(sLR == 0 && sUD == -128);
+
+	// Deliberate >= 36% pure horizontal push -> exact KEY_LEFT (-128)
+	quantizeJoystickToPcSamp(-48, 0, sLR, sUD);
+	EXPECT(sLR == -128 && sUD == 0);
 
 	// 45-degree diagonal Up-Right -> exact KEY_RIGHT (+128) + KEY_UP (-128)
 	quantizeJoystickToPcSamp(88, -88, sLR, sUD);
 	EXPECT(sLR == 128 && sUD == -128);
+
+	// Verify < 35% gentle horizontal stick push still produces continuous local movement (moveLR != 0)
+	// while keeping server directional key detection (syncLR) at 0!
+	{
+		TouchHudCore gentleHud;
+		gentleHud.setScreenSize(1920.0f, 1080.0f);
+		gentleHud.setLayout(makePresetLayout(PresetId::RoleplayHeavy));
+		gentleHud.setCapabilities(makeOnFootCaps(), 7800);
+		const auto jc = gentleHud.controlCircle(ControlId::Joystick);
+		gentleHud.onTouch(TouchAction::Down, 0, jc.cx, jc.cy, 7800);
+		gentleHud.onTouch(TouchAction::Move, 0, jc.cx - jc.r * 0.28f, jc.cy, 7810);
+		const auto gentleOut = gentleHud.stepFrame(7820);
+		EXPECT(gentleOut.stickTouched);
+		EXPECT(gentleOut.moveLR < -20);  // Smooth local analog movement preserved!
+		EXPECT(gentleOut.syncLR == 0);   // No false discrete KEY_LEFT sent to server!
+	}
 
 	// Partial cardinal tilt (e.g. 50% push left) -> smooth local walk, exact KEY_LEFT (-128) sync!
 	TouchHudCore hud;

@@ -5,6 +5,7 @@
 #include "../Camera.h"
 #include "../Object.h"
 #include "../ObjectUVAnim.h"
+#include "../PerfDiag.h"
 #include "../PlayerPed.h"
 #include "../Util.h"
 #include "../Engine/PatchRegistry.h"
@@ -83,6 +84,7 @@ DECL_HOOK(int32_t, CObject_Render, sa::CObject *_this)
 	if (_this)
 	{
 		g_lastObjectModel.store(_this->m_nModelIndex, std::memory_order_relaxed);
+		++perfdiag::g_counters.objRenderCalls;
 	}
 
 	// object material (covers both CObjectPool objects and CPlayerPed attached objects in O(1);
@@ -229,7 +231,10 @@ DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 	// applies global TEXTUREADDRESS instead of RwTexture::filterAddressing).
 	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, reinterpret_cast<void *>(static_cast<uintptr_t>(rwTEXTUREADDRESSWRAP)));
 
+	const uint64_t tInBounds0 = perfdiag::nowNs();
 	CRenderer_RenderEverythingBarRoads();
+	const uint64_t tInBounds1 = perfdiag::nowNs();
+	perfdiag::g_counters.inBoundsRenderNs += (tInBounds1 - tInBounds0);
 
 	if (!pNetGame)
 	{
@@ -282,8 +287,9 @@ DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 	// within GTA:SA's native 300m range; direct RpAtomic/RpClump dispatch only beyond 300m.
 	constexpr float kFullPreRenderDistSq = 300.0f * 300.0f;
 	bool touchedCullMode = false;
+	uintptr_t lastCullMode = 0;
 
-	auto renderRwObjectDirect = [&touchedCullMode](CObject *obj, sa::CPhysical *entity, sa::CBaseModelInfo *modelInfo) {
+	auto renderRwObjectDirect = [&touchedCullMode, &lastCullMode](CObject *obj, sa::CPhysical *entity, sa::CBaseModelInfo *modelInfo) {
 		RwObject *rwObj = entity ? entity->m_pRwObject : nullptr;
 		if (!rwObj)
 		{
@@ -302,8 +308,12 @@ DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 		const uintptr_t cullMode = (modelInfo && (modelInfo->m_flags & 0x40u) != 0u)
 			? static_cast<uintptr_t>(rwCULLMODECULLBACK)
 			: static_cast<uintptr_t>(rwCULLMODECULLNONE);
-		RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void *>(cullMode));
-		touchedCullMode = true;
+		if (!touchedCullMode || cullMode != lastCullMode)
+		{
+			RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void *>(cullMode));
+			lastCullMode = cullMode;
+			touchedCullMode = true;
+		}
 
 		const uint8_t rwType = *reinterpret_cast<const uint8_t *>(rwObj);
 		if (rwType == 1 /* rpATOMIC */)
@@ -397,11 +407,28 @@ DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 			}
 		}
 
+		const RwObject *rwObj = pEntity->m_pRwObject;
+		const sa::CColModel *colModel = pModelInfo ? pModelInfo->m_pColModel : nullptr;
+		const void *colKey = (colModel && colModel->m_pColData)
+			? static_cast<const void *>(colModel->m_pColData)
+			: static_cast<const void *>(colModel);
 		sa::CVector localCenter{0.0f, 0.0f, 0.0f};
-		float boundRadius = ComputeTrueBoundSphere(pModelInfo, pEntity->m_pRwObject, localCenter);
-		if (boundRadius <= 0.0f)
+		float boundRadius = pObject->m_fCachedBoundRadius;
+		if (pObject->m_pCachedBoundRwObj != rwObj || pObject->m_pCachedBoundColModel != colKey || boundRadius <= 0.0f)
 		{
-			boundRadius = 50.0f;
+			boundRadius = ComputeTrueBoundSphere(pModelInfo, rwObj, localCenter);
+			if (boundRadius <= 0.0f)
+			{
+				boundRadius = 50.0f;
+			}
+			pObject->m_pCachedBoundRwObj = rwObj;
+			pObject->m_pCachedBoundColModel = colKey;
+			pObject->m_fCachedBoundRadius = boundRadius;
+			pObject->m_vecCachedBoundCenter = localCenter;
+		}
+		else
+		{
+			localCenter = pObject->m_vecCachedBoundCenter;
 		}
 
 		const sa::CVector worldCentre = TransformLocalCenter(pEntity, localCenter);
@@ -466,6 +493,10 @@ DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 	{
 		RwRenderStateSet(rwRENDERSTATECULLMODE, reinterpret_cast<void *>(static_cast<uintptr_t>(rwCULLMODECULLBACK)));
 	}
+
+	perfdiag::g_counters.oobOpaqueDraws += static_cast<uint64_t>(s_opaqueObjectCount);
+	perfdiag::g_counters.oobTransDraws += static_cast<uint64_t>(s_transparentObjectCount);
+	perfdiag::g_counters.oobRenderNs += (perfdiag::nowNs() - tInBounds1);
 }
 
 DECL_HOOK(void, CWorld_ProcessPedsAfterPreRender)
@@ -509,6 +540,7 @@ DECL_HOOK(void, rpMatFXOpenGLAllInOneRenderCB, RwResEntry *resEntry, uintptr_t o
 	{
 		return;
 	}
+	++perfdiag::g_counters.atomicCallbacks;
 
 	bool bHasDualUV = false;
 	RwMatrix* uvMat = (type == 1 /*rpATOMIC*/)
@@ -541,6 +573,7 @@ DECL_HOOK(int, CustomPipeRenderCB, RwResEntry *resEntry, uintptr_t object, uint8
 		spdlog::warn("CustomPipeRenderCB: Prevent crash - resEntry or object is null");
 		return 0;
 	}
+	++perfdiag::g_counters.atomicCallbacks;
 
 	RwMatrix* uvMat = (type == 1 /*rpATOMIC*/) ? FindAtomicUVAnimMatrix(reinterpret_cast<RpAtomic*>(object)) : nullptr;
 	void* savedAddr = nullptr;
@@ -562,6 +595,7 @@ DECL_HOOK(int, CustomBuildingPipeRenderCB, RwResEntry *resEntry, uintptr_t objec
 	{
 		return 0;
 	}
+	++perfdiag::g_counters.atomicCallbacks;
 
 	RwMatrix* uvMat = (type == 1 /*rpATOMIC*/) ? FindAtomicUVAnimMatrix(reinterpret_cast<RpAtomic*>(object)) : nullptr;
 	void* savedAddr = nullptr;
@@ -584,6 +618,7 @@ DECL_HOOK(int, rxOpenGLDefaultAllInOneRenderCB, RwResEntry *resEntry, uintptr_t 
 		spdlog::warn("rxOpenGLDefaultAllInOneRenderCB: Prevent crash - resEntry or object is null");
 		return 0;
 	}
+	++perfdiag::g_counters.atomicCallbacks;
 
 	RwMatrix* uvMat = (type == 1 /*rpATOMIC*/) ? FindAtomicUVAnimMatrix(reinterpret_cast<RpAtomic*>(object)) : nullptr;
 	void* savedAddr = nullptr;

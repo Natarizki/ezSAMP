@@ -40,6 +40,11 @@ public class GtaSaSliderView extends View {
 
     private int accentColor = 0xFFF5A623;
     private boolean rainbowMode = false;
+    private boolean customGradientMode = false;
+    private int gradStartColor = 0xFFFFFFFF;
+    private int gradEndColor = 0xFFF5A623;
+    private Shader customGradShader;
+    private int customGradWidth = -1;
     private boolean isDragging = false;
     private float downX;
     private float downY;
@@ -113,6 +118,18 @@ public class GtaSaSliderView extends View {
 
     public void setRainbowMode(boolean rainbow) {
         this.rainbowMode = rainbow;
+        if (rainbow) this.customGradientMode = false;
+        invalidate();
+    }
+
+    public void setTrackGradient(int startColor, int endColor) {
+        this.customGradientMode = true;
+        this.rainbowMode = false;
+        if (this.gradStartColor != startColor || this.gradEndColor != endColor) {
+            this.gradStartColor = startColor;
+            this.gradEndColor = endColor;
+            this.customGradShader = null;
+        }
         invalidate();
     }
 
@@ -207,7 +224,7 @@ public class GtaSaSliderView extends View {
         float right = Math.max(left + 1f, w - TRACK_PAD_DP * density);
         float trackW = right - left;
         float cy = h * 0.5f;
-        float barH = (rainbowMode ? 8f : 7f) * density;
+        float barH = ((rainbowMode || customGradientMode) ? 8f : 7f) * density;
         float top = cy - barH * 0.5f;
         float bottom = cy + barH * 0.5f;
 
@@ -225,6 +242,15 @@ public class GtaSaSliderView extends View {
                 rainbowShaderWidth = w;
             }
             filledBarPaint.setShader(rainbowShader);
+            segRect.set(left, top, right, bottom);
+            canvas.drawRoundRect(segRect, barH * 0.5f, barH * 0.5f, filledBarPaint);
+            filledBarPaint.setShader(null);
+        } else if (customGradientMode) {
+            if (customGradShader == null || customGradWidth != w) {
+                customGradShader = new LinearGradient(left, 0, right, 0, gradStartColor, gradEndColor, Shader.TileMode.CLAMP);
+                customGradWidth = w;
+            }
+            filledBarPaint.setShader(customGradShader);
             segRect.set(left, top, right, bottom);
             canvas.drawRoundRect(segRect, barH * 0.5f, barH * 0.5f, filledBarPaint);
             filledBarPaint.setShader(null);

@@ -358,6 +358,9 @@ sa::CColModel* loadEmbeddedColModel(const std::vector<uint8_t>& colBytes, const 
 	}
 
 	eng::fn::CColModel_MakeMultipleAlloc(col);
+	if (col->m_pColData && !col->m_pColData->bHasFaceGroups) {
+		col->m_pColData->m_modelSec = nullptr;
+	}
 	return col;
 }
 

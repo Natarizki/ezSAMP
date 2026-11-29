@@ -288,6 +288,7 @@ public final class ClientSettings {
         d.put("chat_shadow", true);
         d.put("screenshot_mode", SCREENSHOT_MODE_HUD);
         d.put("launcher_theme_hue", LauncherThemeManager.DEFAULT_HUE);
+        d.put("launcher_theme_color", LauncherThemeManager.DEFAULT_RGB24);
         DEFAULTS = Collections.unmodifiableMap(d);
 
         Map<String, StringOption[]> enums = new LinkedHashMap<>();
@@ -716,6 +717,7 @@ public final class ClientSettings {
             loadLauncher(appCtx);
             sLauncherCache.put("offline_mode", false);
             sLauncherCache.put("launcher_theme_hue", LauncherThemeManager.getHue(appCtx));
+            sLauncherCache.put("launcher_theme_color", LauncherThemeManager.getAccentRgb24(appCtx));
             if (nick != null && !nick.isEmpty()) {
                 sLauncherCache.put("nick_name", nick);
             }
@@ -736,6 +738,7 @@ public final class ClientSettings {
         Map<String, Object> updates = new LinkedHashMap<>();
         updates.put("offline_mode", true);
         updates.put("launcher_theme_hue", LauncherThemeManager.getHue(ctx));
+        updates.put("launcher_theme_color", LauncherThemeManager.getAccentRgb24(ctx));
         updateBatchSync(ctx, updates);
     }
 

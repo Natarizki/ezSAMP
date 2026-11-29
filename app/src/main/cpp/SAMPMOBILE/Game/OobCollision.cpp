@@ -37,6 +37,7 @@
  * it synchronously, at most once a second across all OOB entities.
  */
 static uint32_t s_dwOobColPumpTick = 0;
+static std::unordered_set<int> s_oobColFirstPumped;
 static std::unordered_set<int> s_oobColReloaded;
 static std::unordered_set<int> s_oobColSettled;
 
@@ -111,7 +112,8 @@ void RequestOobColSlot(sa::CColModel* pCM, int iPinnedSlot,
 	}
 
 	eng::fn::CStreaming_RequestModel(25000 + iPinnedSlot, 0x18);
-	if (dwNow - s_dwOobColPumpTick > 1000) {
+	const bool firstSight = s_oobColFirstPumped.insert(iPinnedSlot).second;
+	if (firstSight || dwNow - s_dwOobColPumpTick > 1000) {
 		s_dwOobColPumpTick = dwNow;
 		eng::fn::CStreaming_LoadAllRequestedModels(true);
 		if (OobColDefLoaded(iPinnedSlot)) {
@@ -166,20 +168,33 @@ void LogOobColPin(int iModel, int iSlot)
 struct OobVehicleColPin {
 	int pinnedColSlot = -1;
 	uint32_t lastColReqTick = 0;
+	uint32_t seenSeq = 0;
 };
 static std::unordered_map<sa::CVehicle*, OobVehicleColPin> s_oobVehColPins;
+static uint32_t s_oobVehPinSeq = 0;
 
 void ProcessOobVehicleColPins()
 {
 	CVehiclePool* pVehiclePool = pNetGame ? pNetGame->GetVehiclePool() : nullptr;
 	if (!pVehiclePool) return;
 
-	std::unordered_map<sa::CVehicle*, bool> live;
-	for (int i = 0; i < MAX_VEHICLES; i++) {
+	const int lastVehId = pVehiclePool->m_iLastVehicleID;
+	if (lastVehId < 0 && s_oobVehColPins.empty()) {
+		return;
+	}
+
+	uint32_t seq = ++s_oobVehPinSeq;
+	if (seq == 0u) {
+		seq = ++s_oobVehPinSeq;
+		for (auto& kv : s_oobVehColPins) {
+			kv.second.seenSeq = 0u;
+		}
+	}
+
+	for (int i = 0; i <= lastVehId && i < MAX_VEHICLES; i++) {
 		CVehicle* pVeh = pVehiclePool->GetAt((VEHICLEID) i);
 		if (!pVeh || !pVeh->m_pVehicle || !pVeh->VerifyInstance()) continue;
 		sa::CVehicle* pEnt = pVeh->m_pVehicle;
-		live[pEnt] = true;
 
 		const sa::CVector& vp = pEnt->GetPosition();
 		bool bOob = vp.x < -3000.0f || vp.x > 3000.0f
@@ -196,6 +211,7 @@ void ProcessOobVehicleColPins()
 		}
 
 		auto& pin = s_oobVehColPins[pEnt];
+		pin.seenSeq = seq;
 		sa::CBaseModelInfo* pMI = GetModelInfoByID(pEnt->m_nModelIndex);
 		sa::CColModel* pCM = pMI ? pMI->m_pColModel : nullptr;
 		if (PinOobColSlot(pCM, pin.pinnedColSlot)) {
@@ -205,7 +221,7 @@ void ProcessOobVehicleColPins()
 	}
 
 	for (auto it = s_oobVehColPins.begin(); it != s_oobVehColPins.end();) {
-		if (live.count(it->first)) ++it;
+		if (it->second.seenSeq == seq) ++it;
 		else {
 			if (it->second.pinnedColSlot >= 0) {
 				eng::fn::CColStore_RemoveRef(it->second.pinnedColSlot);

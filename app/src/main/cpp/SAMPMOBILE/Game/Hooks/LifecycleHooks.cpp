@@ -4,6 +4,7 @@
 #include "../Font.h"
 #include "../Game.h"
 #include "../ObjectUVAnim.h"
+#include "../PerfDiag.h"
 #include "../PlayerPed.h"
 #include "../RGBA.h"
 #include "../TouchCombat.h"
@@ -29,7 +30,10 @@
 #include <RakNet/RakClientInterface.h>
 #include <spdlog/spdlog.h>
 #include <sys/sysinfo.h>
+#include <sys/system_properties.h>
+#include <unistd.h>
 #include <atomic>
+#include <cctype>
 #include <thread>
 
 DECL_HOOK(void, CTimer_StartUserPause)
@@ -246,91 +250,113 @@ DECL_HOOK(void, Render2dStuff)
 
 	if (Settings::displayfps() && msCollected)
 	{
-		// fps
 		msCollected[curMS++ % 0x28] = eng::fn::OS_TimeMS();
 
-		RGBA bgColor = {0, 0, 0, 0};
-		RGBA color = {255, 255, 255, 255};
-
-		CFont::SetBackgroundColor(&bgColor);
-		CFont::SetScale(1.12f * 0.54, 1.12f);
-		CFont::SetOrientation(1);
-		CFont::SetJustify(0);
-		CFont::SetWrapX(640.0);
-		CFont::SetProportional(0);
-		CFont::SetFontStyle(1);
-		CFont::SetEdge(0);
-		CFont::SetColor(&color);
-
-		char szStr[64];
 		const unsigned int spanMs = msCollected[(curMS - 1) % 0x28] - msCollected[curMS % 0x28];
 		const float fps = (spanMs > 0) ? (39000.0f / static_cast<float>(spanMs)) : 0.0f;
-		snprintf(szStr, sizeof(szStr), "FPS: %.2f", fps);
-		CFont::PrintString((float)((float)sa::RsGlobal->screenWidth / 640.0) * 4.0, (float)((float)sa::RsGlobal->screenHeight / 448.0) * 200.0, szStr);
 
-		// mem (throttled to ~1 Hz to avoid per-frame mallinfo2 / /proc/meminfo overhead)
+		// Sample process VmRSS and system physical RAM at 1 Hz (zero mallinfo2 inaccuracies)
 		static uint32_t s_lastMemSampleMs = 0;
-		static long long s_cachedAllocMB = 0;
-		static long long s_cachedTotalMB = 0;
+		static long long s_gameRssMB = 0;
+		static double s_sysUsedGB = 0.0;
+		static double s_sysTotalGB = 0.0;
+		static char s_sysLabel[48] = "";
+
+		if (s_sysLabel[0] == '\0') {
+			char rel[PROP_VALUE_MAX] = {};
+			__system_property_get("ro.build.version.release", rel);
+			char cleanRel[16] = {};
+			size_t outIdx = 0;
+			for (size_t i = 0; rel[i] != '\0' && outIdx + 1 < sizeof(cleanRel); ++i) {
+				const unsigned char ch = static_cast<unsigned char>(rel[i]);
+				if (std::isalnum(ch) || ch == '.') {
+					cleanRel[outIdx++] = static_cast<char>(std::toupper(ch));
+				}
+			}
+			cleanRel[outIdx] = '\0';
+			snprintf(s_sysLabel, sizeof(s_sysLabel), "SYS: ANDROID %s %s",
+					cleanRel[0] ? cleanRel : "OS",
+					VER_x32 ? "ARM32" : "ARM64");
+		}
+
 		const uint32_t nowMs = GetTickCount();
-		if (s_lastMemSampleMs == 0 || (nowMs - s_lastMemSampleMs) >= 1000)
-		{
+		if (s_lastMemSampleMs == 0 || (nowMs - s_lastMemSampleMs) >= 1000u) {
 			s_lastMemSampleMs = nowMs;
-			struct mallinfo2 memInfo = mallinfo2();
-			s_cachedAllocMB = static_cast<long long>(memInfo.uordblks / (1024 * 1024));
-#if VER_x32
-			FILE *meminfo = fopen("/proc/meminfo", "r");
-			if (meminfo)
-			{
-				char line[256];
-				while (fgets(line, sizeof(line), meminfo))
-				{
-					if (strncmp(line, "MemTotal:", 9) == 0)
-					{
-						s_cachedTotalMB = atoll(&line[9]) / 1024;
-						break;
+
+			// 1. True resident RAM of this :game process via /proc/self/statm
+			long long rssBytes = 0;
+			if (FILE* statm = fopen("/proc/self/statm", "r")) {
+				unsigned long long sizePages = 0, rssPages = 0;
+				if (fscanf(statm, "%llu %llu", &sizePages, &rssPages) == 2) {
+					const long pageSz = sysconf(_SC_PAGESIZE);
+					if (pageSz > 0) {
+						rssBytes = static_cast<long long>(rssPages) * static_cast<long long>(pageSz);
 					}
+				}
+				fclose(statm);
+			}
+			s_gameRssMB = rssBytes / (1024LL * 1024LL);
+
+			// 2. System physical RAM used / total via /proc/meminfo
+			long long memTotalKb = 0;
+			long long memAvailKb = -1;
+			if (FILE* meminfo = fopen("/proc/meminfo", "r")) {
+				char line[128];
+				while (fgets(line, sizeof(line), meminfo)) {
+					if (strncmp(line, "MemTotal:", 9) == 0) {
+						memTotalKb = strtoll(line + 9, nullptr, 10);
+					} else if (strncmp(line, "MemAvailable:", 13) == 0) {
+						memAvailKb = strtoll(line + 13, nullptr, 10);
+					}
+					if (memTotalKb > 0 && memAvailKb >= 0) break;
 				}
 				fclose(meminfo);
 			}
-#else
-			struct sysinfo info{};
-			if (sysinfo(&info) == 0)
-			{
-				const unsigned long long unit = info.mem_unit ? info.mem_unit : 1ULL;
-				s_cachedTotalMB = static_cast<long long>((static_cast<unsigned long long>(info.totalram) * unit) / (1024ULL * 1024ULL));
+			if (memTotalKb > 0) {
+				s_sysTotalGB = static_cast<double>(memTotalKb) / (1024.0 * 1024.0);
+				if (memAvailKb >= 0 && memAvailKb <= memTotalKb) {
+					s_sysUsedGB = static_cast<double>(memTotalKb - memAvailKb) / (1024.0 * 1024.0);
+				}
 			}
-#endif
 		}
 
-		CFont::SetBackgroundColor(&bgColor);
-		CFont::SetScale(1.12f * 0.54, 1.12f);
-		CFont::SetOrientation(1);
-		CFont::SetJustify(0);
-		CFont::SetWrapX(640.0);
-		CFont::SetProportional(0);
-		CFont::SetFontStyle(1);
-		CFont::SetEdge(0);
-		CFont::SetColor(&color);
+		RGBA bgColor = {0, 0, 0, 0};
+		RGBA dropColor = {0, 0, 0, 200};
+		RGBA textColor = {255, 255, 255, 255};
+		const float xPos = (static_cast<float>(sa::RsGlobal->screenWidth) / 640.0f) * 5.0f;
+		const float yScale = static_cast<float>(sa::RsGlobal->screenHeight) / 448.0f;
 
-		char szStrMem[64];
-		snprintf(szStrMem, sizeof(szStrMem), "MEM: %lld / %lld MB", s_cachedAllocMB, s_cachedTotalMB);
-		CFont::PrintString((float)((float)sa::RsGlobal->screenWidth / 640.0) * 4.0, (float)((float)sa::RsGlobal->screenHeight / 448.0) * 210.0, szStrMem);
+		auto printStatRow = [&](float yVirt, const char* text) {
+			CFont::SetBackground(0, 0);
+			CFont::SetBackgroundColor(&bgColor);
+			CFont::SetScale(1.08f * 0.52f, 1.08f);
+			CFont::SetOrientation(1);
+			CFont::SetJustify(0);
+			CFont::SetWrapX(640.0f);
+			CFont::SetProportional(1);
+			CFont::SetFontStyle(1);
+			CFont::SetEdge(0);
+			CFont::SetDropColor(&dropColor);
+			CFont::SetDropShadowPosition(1);
+			CFont::SetColor(&textColor);
+			CFont::PrintString(xPos, yScale * yVirt, text);
+		};
 
-		// arch
-		CFont::SetBackgroundColor(&bgColor);
-		CFont::SetScale(1.12f * 0.54, 1.12f);
-		CFont::SetOrientation(1);
-		CFont::SetJustify(0);
-		CFont::SetWrapX(640.0);
-		CFont::SetProportional(0);
-		CFont::SetFontStyle(1);
-		CFont::SetEdge(0);
-		CFont::SetColor(&color);
+		char szFps[48];
+		snprintf(szFps, sizeof(szFps), "FPS: %.1f", fps);
+		printStatRow(198.0f, szFps);
 
-		char szStrArch[64];
-		snprintf(szStrArch, sizeof(szStrArch), "ARCH: %s", VER_x32 ? "x32" : "x64");
-		CFont::PrintString((float)((float)sa::RsGlobal->screenWidth / 640.0) * 4.0, (float)((float)sa::RsGlobal->screenHeight / 448.0) * 220.0, szStrArch);
+		char szMem[64];
+		if (s_sysTotalGB > 0.1) {
+			snprintf(szMem, sizeof(szMem), "MEM: %lldMB (RAM %.1f/%.1fG)",
+					s_gameRssMB, s_sysUsedGB, s_sysTotalGB);
+		} else {
+			snprintf(szMem, sizeof(szMem), "MEM: %lld MB", s_gameRssMB);
+		}
+		printStatRow(209.0f, szMem);
+
+		printStatRow(220.0f, s_sysLabel);
+		CFont::SetDropShadowPosition(0);
 	}
 }
 
@@ -374,6 +400,65 @@ DECL_HOOK(uint32_t, Idle, void *param, bool firstFrame)
 		Client::process(false);
 	}
 
+#if SAMP_ENABLE_PERF_DIAG
+	if (pNetGame) {
+		CObjectPool *pObjPool = pNetGame->GetObjectPool();
+		const int largestObjId = pObjPool ? pObjPool->GetLargestObjectId() : -1;
+		const uint64_t now = perfdiag::nowNs();
+		auto &c = perfdiag::g_counters;
+		if (c.lastFrameNs != 0) {
+			const uint64_t dt = now - c.lastFrameNs;
+			if (dt < 2000000000ULL && dt > c.frameMaxNs) {
+				c.frameMaxNs = dt;
+			}
+		}
+		c.lastFrameNs = now;
+		if (c.windowStartNs == 0) {
+			c.reset(now);
+		}
+		++c.frames;
+		const uint64_t elapsedNs = now - c.windowStartNs;
+		if (elapsedNs >= 5000000000ULL) {
+			if (largestObjId >= 0 && c.frames > 0) {
+				const int activeObjs = pObjPool->m_iObjectCount;
+				const double secs = static_cast<double>(elapsedNs) / 1.0e9;
+				const double invFrames = 1.0 / static_cast<double>(c.frames);
+				const double invFramesMs = invFrames / 1.0e6;
+				spdlog::info(
+					"[PerfDiag] fps={:.1f} frame(avg={:.2f}ms max={:.1f}ms) "
+					"cpu(game={:.2f}ms world={:.2f}ms objPool={:.2f}ms inBoundsRender={:.2f}ms oobRender={:.2f}ms) "
+					"draws(objsPool={} objRender/f={:.0f} oobDraw/f={:.0f}+{:.0f} atomic/f={:.0f}) "
+					"rays/f(vert={:.0f} los={:.0f} testLos={:.0f} bvh={:.0f} fg={:.0f} unaccelHi={:.0f}) "
+					"colModels/f(calls={:.0f} boxRej={:.0f} bvhRej={:.0f} native={:.0f})",
+					static_cast<double>(c.frames) / secs,
+					(static_cast<double>(elapsedNs) / 1.0e6) * invFrames,
+					static_cast<double>(c.frameMaxNs) / 1.0e6,
+					static_cast<double>(c.gameProcessNs) * invFramesMs,
+					static_cast<double>(c.worldProcessNs) * invFramesMs,
+					static_cast<double>(c.objPoolProcessNs) * invFramesMs,
+					static_cast<double>(c.inBoundsRenderNs) * invFramesMs,
+					static_cast<double>(c.oobRenderNs) * invFramesMs,
+					activeObjs,
+					static_cast<double>(c.objRenderCalls) * invFrames,
+					static_cast<double>(c.oobOpaqueDraws) * invFrames,
+					static_cast<double>(c.oobTransDraws) * invFrames,
+					static_cast<double>(c.atomicCallbacks) * invFrames,
+					static_cast<double>(c.rayVertCalls) * invFrames,
+					static_cast<double>(c.rayLosCalls) * invFrames,
+					static_cast<double>(c.rayTestLosCalls) * invFrames,
+					static_cast<double>(c.rayBvhAccel) * invFrames,
+					static_cast<double>(c.rayFgAccel) * invFrames,
+					static_cast<double>(c.rayUnaccelHighPoly) * invFrames,
+					static_cast<double>(c.colModelsCalls) * invFrames,
+					static_cast<double>(c.colModelsBoxRej) * invFrames,
+					static_cast<double>(c.colModelsBvhRej) * invFrames,
+					static_cast<double>(c.colModelsNative) * invFrames);
+			}
+			c.reset(now);
+		}
+	}
+#endif
+
 	return result;
 }
 
@@ -394,6 +479,7 @@ DECL_HOOK(void, CGame_Process)
 		fired = true;
 		spdlog::info("hook fired: CGame::Process tid={}", (int) gettid());
 	}
+	const uint64_t tGameProc0 = perfdiag::nowNs();
 	BeginUVAnimFrame();
 	CGame_Process();
 
@@ -451,6 +537,7 @@ DECL_HOOK(void, CGame_Process)
 			pGame->GetCamera()->SetToOwner();
 		}
 	}
+	perfdiag::g_counters.gameProcessNs += (perfdiag::nowNs() - tGameProc0);
 }
 
 void InstallLifecycleHooks()

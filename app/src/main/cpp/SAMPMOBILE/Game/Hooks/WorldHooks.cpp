@@ -10,6 +10,7 @@
 #include "../Vehicle.h"
 #include "../Util.h"
 #include "../RepeatSectorUtil.h"
+#include "../PerfDiag.h"
 #include "../Artwork/ArtworkCore.h"
 #include "../Engine/PatchRegistry.h"
 #include "../Engine/Symbols.h"
@@ -39,6 +40,8 @@
 #include "../../L10n.h"
 #include <cmath>
 #include <new>
+#include <unordered_map>
+#include <unordered_set>
 
 // T34: SetObjectNoCameraCollision — let GTA camera LOS & sphere checks ignore flagged SA-MP objects,
 // and ensure custom 0.3.DL objects collide with camera unless explicitly flagged noCameraCol.
@@ -362,42 +365,16 @@ DECL_HOOK(void, CCivilianPed_ProcessControl, sa::CPed *_this)
 		&& _this->physicalFlags.bMeleeProof;
 
 	CActor *pManagedActor = nullptr;
-	PLAYERID managedActorId = INVALID_PLAYER_ID;
 	if (CActorPool *pActorPool = pNetGame->GetActorPool())
 	{
 		PLAYERID actorId = pActorPool->FindIDFromGtaPtr(_this);
 		if (actorId != INVALID_PLAYER_ID)
 		{
 			pManagedActor = pActorPool->GetAt(actorId);
-			managedActorId = actorId;
 		}
 	}
 
 	const bool bLockTransform = bInvulnFlags || (pManagedActor && pManagedActor->m_invulnerable);
-
-	// Invulnerable SA-MP CActors are completely static server-positioned NPCs whose transform
-	// is locked in place every frame. CWorld::Process() advances their skeletal animations
-	// independently via CEntity::UpdateAnim() (0x50bfe8) every frame, so throttling their
-	// idle pedestrian AI/ground-raycast ProcessControl to 1/16 frames keeps animation 100%
-	// identical while leaving vulnerable actors untouched for instant hit/death response.
-	if (bLockTransform && pManagedActor && _this->m_fHealth > 0.0f)
-	{
-		static uint32_t s_actorTickCounter = 0;
-		static uint32_t s_lastActorMs = 0;
-		const uint32_t nowMs = GetTickCount();
-		if (nowMs != s_lastActorMs)
-		{
-			s_lastActorMs = nowMs;
-			++s_actorTickCounter;
-		}
-		if (((s_actorTickCounter + static_cast<uint32_t>(managedActorId)) & 15u) != 0u)
-		{
-			_this->m_vecMoveSpeed.x = 0.0f;
-			_this->m_vecMoveSpeed.y = 0.0f;
-			_this->m_vecMoveSpeed.z = 0.0f;
-			return;
-		}
-	}
 
 	sa::CVector savedPos{};
 	bool bHasSavedPos = false;
@@ -554,30 +531,45 @@ DECL_HOOK(void, CPhysical_RemoveAndAdd, sa::CPhysical *_this)
 	}
 }
 
-// GTA:SA treats a ped standing on ANY CObject like standing on a moving
-// vehicle roof: CPed::ProcessEntityCollision writes m_pContactEntity
-// (+0x6d8) for entity type 4, and CPed::UpdatePosition then clamps the
-// per-frame XY velocity delta to 0.01f * CTimer::ms_fTimeStep (constant at
-// 0x7109b4) unless (contactPhysFlags & 0xC) == 0x4 — a condition neither
-// static (0xC) nor dynamic (0x0) objects satisfy. After any wall graze or
-// friction speed loss the ped needs 10-20 frames to crawl back to speed —
-// the "walking on glue" feel of every custom object map. Buildings never
-// set the contact entity at all.
-// Fix: for SA-MP objects that are not mid-MoveTo (attached objects carry
-// zero velocity, so the contact coupling is a no-op for them too), clear
-// the contact entity for the duration of UpdatePosition — static object
-// floors then behave exactly like building floors. MoveTo platforms keep
-// the coupling so elevator surfing still works.
-DECL_HOOK(void, CPed_UpdatePosition, sa::CPed *_this)
+// GTA:SA treats a ped standing on ANY CObject like standing on a moving vehicle roof:
+// CPed::ProcessEntityCollision writes m_pGroundPhysical (+0x6d8 arm64 / +0x56c arm32) for
+// entity type 4, while CBuilding floors leave m_pGroundPhysical == nullptr. Inside
+// CPed::ProcessControl (arm64 0x598730 / arm32 0x4a2540), a non-null m_pGroundPhysical:
+//   1) defeats Rockstar's native CPhysical::SkipPhysics() sleep check (arm64 0x598cc4 /
+//      arm32 0x4a2a5c) for standing non-player peds (including vulnerable SA-MP CActors),
+//      integrating downward gravity every frame and forcing full multi-substep
+//      CPhysical::ProcessCollision sweeps (~6-7.5ms per CActor on dense 0.3.DL maps);
+//   2) blocks bHasJustLeftCar cleanup (arm64 0x59890c) after exiting vehicles on custom maps;
+//   3) clamps XY velocity delta in CPed::UpdatePosition (called only from ProcessControl+0x5ec)
+//      to 0.01f * CTimer::ms_fTimeStep ("walking on glue").
+// Clearing m_pGroundPhysical across CPed::ProcessControl for non-moving SA-MP CObjects makes
+// static object floors behave 100% identically to CBuilding floors while preserving elevator
+// surfing for MoveTo platforms (m_byteMoving & 1).
+DECL_HOOK(void, CPed_ProcessControl_Base, sa::CPed *_this)
 {
 #if defined(__aarch64__) || defined(__x86_64__)
 	static_assert(offsetof(sa::CPed, m_pGroundPhysical) == 0x6d8,
 		"m_pGroundPhysical must match the +0x6d8 contact-entity write in CPed::ProcessEntityCollision");
+	static_assert(offsetof(sa::CPed, m_pEntityStandingOn) == 0x6f8,
+		"m_pEntityStandingOn must match the +0x6f8 standing-entity write in CPed::ProcessEntityCollision");
 #else
 	static_assert(offsetof(sa::CPed, m_pGroundPhysical) == 0x56c,
 		"m_pGroundPhysical must match the +0x56c contact-entity write in arm32 CPed::ProcessEntityCollision (0x4a38bc)");
+	static_assert(offsetof(sa::CPed, m_pEntityStandingOn) == 0x588,
+		"m_pEntityStandingOn must match the +0x588 standing-entity write in arm32 CPed::ProcessEntityCollision (0x4a38f8)");
 #endif
-	sa::CPhysical *pContact = _this ? _this->m_pGroundPhysical : nullptr;
+	if (!_this) {
+		CPed_ProcessControl_Base(_this);
+		return;
+	}
+
+	// If the entity this ped was standing on was destroyed (CEntity::ResolveReferences cleared
+	// m_pEntityStandingOn to nullptr), wake sleeping peds immediately so they fall naturally.
+	if (_this->bIsStanding && _this->m_pEntityStandingOn == nullptr) {
+		_this->bIsStanding = false;
+	}
+
+	sa::CPhysical *pContact = _this->m_pGroundPhysical;
 	CObject *pObj = (pContact && pContact->m_nType == sa::ENTITY_TYPE_OBJECT)
 		? CObject::FindByGtaEntity(pContact) : nullptr;
 	const bool bStaticSampObject = pObj && !(pObj->m_byteMoving & 1);
@@ -585,8 +577,8 @@ DECL_HOOK(void, CPed_UpdatePosition, sa::CPed *_this)
 	if (bStaticSampObject) {
 		_this->m_pGroundPhysical = nullptr;
 	}
-	CPed_UpdatePosition(_this);
-	if (bStaticSampObject) {
+	CPed_ProcessControl_Base(_this);
+	if (bStaticSampObject && _this->m_pGroundPhysical == nullptr && _this->m_pEntityStandingOn == pContact) {
 		_this->m_pGroundPhysical = pContact;
 	}
 }
@@ -737,24 +729,80 @@ DECL_HOOK(void, CCollision_Init)
 	spdlog::info("CCollision::ms_colModelCache expanded: 50 -> {} slots", kExpandedColCacheSlots);
 }
 
-DECL_HOOK(int32_t, CCollision_ProcessColModels, const void *mA, void *cA, const void *mB, void *cB,
-	void *pts, void *ptsB, float *maxTouch, bool bOnlySpheres)
+namespace {
+
+// Universal lazy TFaceGroup + binary BVH registry for high-poly (>32 tris) CColModels that
+// ship without prebuilt face groups (e.g. SAMP.col COL1 meshes 18632..19999 and groupless
+// gta3.img models like 13684 MAP_BASE_STATIC). Single-threaded on the game thread; detached
+// automatically before CColModel::RemoveCollisionVolumes / ~CColModel / MakeMultipleAlloc.
+std::unordered_map<const int32_t *, uint8_t *> s_lazyOwnedByModelSec;
+std::unordered_map<const sa::CCollisionData *, int32_t *> s_lazyModelSecByData;
+std::unordered_set<const sa::CCollisionData *> s_lazyFailedData;
+
+inline bool IsLazyOwnedModelSec(const int32_t *modelSec) noexcept
 {
-	if (cA && cB) {
-		const auto *dA = static_cast<const sa::CColModel *>(cA)->m_pColData;
-		const auto *dB = static_cast<const sa::CColModel *>(cB)->m_pColData;
-		if (!dA || !dB) {
-			return 0;
-		}
-		if ((dA->m_nNumSpheres | dA->m_nNumBoxes | dA->m_nNumTriangles | dA->m_nNumLines) == 0 ||
-		    (dB->m_nNumSpheres | dB->m_nNumBoxes | dB->m_nNumTriangles | dB->m_nNumLines) == 0) {
-			return 0;
-		}
-	}
-	return CCollision_ProcessColModels(mA, cA, mB, cB, pts, ptsB, maxTouch, bOnlySpheres);
+	return modelSec && s_lazyOwnedByModelSec.find(modelSec) != s_lazyOwnedByModelSec.end();
 }
 
-namespace {
+void ReleaseLazyColFaceGroups(sa::CColModel *col) noexcept
+{
+	if (!col || !col->m_pColData) {
+		return;
+	}
+	sa::CCollisionData *data = col->m_pColData;
+	s_lazyFailedData.erase(data);
+	auto itData = s_lazyModelSecByData.find(data);
+	if (itData == s_lazyModelSecByData.end()) {
+		return;
+	}
+	int32_t *modelSec = itData->second;
+	s_lazyModelSecByData.erase(itData);
+	if (data->m_modelSec == modelSec) {
+		data->m_modelSec = nullptr;
+		data->bHasFaceGroups = 0;
+	}
+	auto itBuf = s_lazyOwnedByModelSec.find(modelSec);
+	if (itBuf != s_lazyOwnedByModelSec.end()) {
+		delete[] itBuf->second;
+		s_lazyOwnedByModelSec.erase(itBuf);
+	}
+}
+
+void EnsureLazyColFaceGroups(sa::CColModel &col)
+{
+	sa::CCollisionData *data = col.m_pColData;
+	// Never gate on data->m_modelSec != nullptr: Android GTA:SA v2.10 leaves m_modelSec
+	// uninitialized in CCollisionData ctor / MakeMultipleAlloc, and LoadCollisionModelVer2/3
+	// writes rawBuf + offTris - 0x14 into m_modelSec even when bHasFaceGroups == 0.
+	if (!data || data->bHasFaceGroups != 0) {
+		return;
+	}
+	const int32_t numTris = static_cast<int32_t>(data->m_nNumTriangles);
+	if (numTris <= 16 || numTris > 32767 || !data->m_pVertices || !data->m_pTriangles) {
+		return;
+	}
+	if (s_lazyFailedData.find(data) != s_lazyFailedData.end()) {
+		return;
+	}
+
+	// Unlink from CCollision::ms_colModelCache and free pre-existing triangle planes BEFORE
+	// buildFaceGroupsAndBvh reorders data->m_pTriangles[] in-place.
+	if (data->m_pTrianglePlanes != nullptr) {
+		eng::fn::CCollision_RemoveTrianglePlanes(data);
+	}
+
+	int32_t *countPtr = nullptr;
+	uint8_t *buf = colaccel::buildFaceGroupsAndBvh(data->m_pVertices, data->m_pTriangles, numTris, countPtr);
+	if (!buf || !countPtr) {
+		s_lazyFailedData.insert(data);
+		return;
+	}
+
+	data->m_modelSec = countPtr;
+	data->bHasFaceGroups = 1;
+	s_lazyOwnedByModelSec[countPtr] = buf;
+	s_lazyModelSecByData[data] = countPtr;
+}
 
 inline bool IsMatrixOrthonormal(const sa::CMatrix &m) noexcept
 {
@@ -794,6 +842,102 @@ inline sa::CVector LocalToWorldNormal(const sa::CMatrix &m, const sa::CVector &n
 	};
 }
 
+} // namespace
+
+DECL_HOOK(void, CWorld_Process)
+{
+	const uint64_t t0 = perfdiag::nowNs();
+	CWorld_Process();
+	perfdiag::g_counters.worldProcessNs += (perfdiag::nowNs() - t0);
+}
+
+DECL_HOOK(void, CColModel_RemoveCollisionVolumes, sa::CColModel *_this)
+{
+	ReleaseLazyColFaceGroups(_this);
+	CColModel_RemoveCollisionVolumes(_this);
+}
+
+// On arm32 Itanium C++ ABI, CColModel::~CColModel (_ZN9CColModelD2Ev / D1Ev) returns `this` in r0.
+DECL_HOOK(void *, CColModel_Dtor, sa::CColModel *_this)
+{
+	ReleaseLazyColFaceGroups(_this);
+	return CColModel_Dtor(_this);
+}
+
+DECL_HOOK(void, CColModel_MakeMultipleAlloc, sa::CColModel *_this)
+{
+	ReleaseLazyColFaceGroups(_this);
+	CColModel_MakeMultipleAlloc(_this);
+	if (_this && _this->m_pColData && !_this->m_pColData->bHasFaceGroups) {
+		_this->m_pColData->m_modelSec = nullptr;
+	}
+}
+
+DECL_HOOK(int32_t, CCollision_ProcessColModels, const void *mA, void *cA, const void *mB, void *cB,
+	void *pts, void *ptsB, float *maxTouch, bool bOnlySpheres)
+{
+	++perfdiag::g_counters.colModelsCalls;
+	if (!cA || !cB || !mA || !mB) {
+		return 0;
+	}
+	auto *colA = static_cast<sa::CColModel *>(cA);
+	auto *colB = static_cast<sa::CColModel *>(cB);
+	const auto *dA = colA->m_pColData;
+	const auto *dB = colB->m_pColData;
+	if (!dA || !dB) {
+		return 0;
+	}
+	if ((dA->m_nNumSpheres | dA->m_nNumBoxes | dA->m_nNumTriangles | dA->m_nNumLines) == 0 ||
+	    (dB->m_nNumSpheres | dB->m_nNumBoxes | dB->m_nNumTriangles | dB->m_nNumLines) == 0) {
+		return 0;
+	}
+
+	// Exact broadphase pre-reject matching libGTASA.so 0x39fa24..0x39faa0 without paying
+	// Invert(matB) + operator* + ~CMatrix (engine Invert() at 0x538150 is pure R^T transpose).
+	const auto &matA = *static_cast<const sa::CMatrix *>(mA);
+	const auto &matB = *static_cast<const sa::CMatrix *>(mB);
+	const sa::CVector worldCenterA = LocalToWorldPoint(matA, colA->m_boundSphere.m_vecCenter);
+	const sa::CVector localAinB = WorldToLocalOrtho(matB, worldCenterA);
+	const float rPadA = colA->m_boundSphere.m_fRadius + 1.0e-3f;
+	const sa::CBoundingBox &boxB = colB->m_boundBox;
+	if (localAinB.x + rPadA < boxB.m_vecMin.x || localAinB.x - rPadA > boxB.m_vecMax.x ||
+	    localAinB.y + rPadA < boxB.m_vecMin.y || localAinB.y - rPadA > boxB.m_vecMax.y ||
+	    localAinB.z + rPadA < boxB.m_vecMin.z || localAinB.z - rPadA > boxB.m_vecMax.z) {
+		++perfdiag::g_counters.colModelsBoxRej;
+		return 0;
+	}
+
+	if (!bOnlySpheres) {
+		if (dA->m_nNumTriangles > 16 && !dA->bHasFaceGroups) {
+			EnsureLazyColFaceGroups(*colA);
+		}
+		if (dB->m_nNumTriangles > 16 && !dB->bHasFaceGroups) {
+			EnsureLazyColFaceGroups(*colB);
+		}
+
+		// When colB is a pure triangle mesh and colA has no triangles (CPed / CActor / CVehicle),
+		// prune empty space inside large 0.3.DL terrain/building AABBs in O(log N) via embedded BVH.
+		if (dA->m_nNumTriangles == 0 &&
+		    (dB->m_nNumSpheres | dB->m_nNumBoxes | dB->m_nNumLines) == 0 &&
+		    !dB->bUsesDisks &&
+		    dB->bHasFaceGroups && dB->m_modelSec != nullptr) {
+			const bool allowBvhB = !colB->m_bIsSingleColDataAlloc || IsLazyOwnedModelSec(dB->m_modelSec);
+			if (!colaccel::aabbOverlapsBvh(
+					dB->m_modelSec, allowBvhB,
+					localAinB.x - rPadA, localAinB.y - rPadA, localAinB.z - rPadA,
+					localAinB.x + rPadA, localAinB.y + rPadA, localAinB.z + rPadA)) {
+				++perfdiag::g_counters.colModelsBvhRej;
+				return 0;
+			}
+		}
+	}
+
+	++perfdiag::g_counters.colModelsNative;
+	return CCollision_ProcessColModels(mA, cA, mB, cB, pts, ptsB, maxTouch, bOnlySpheres);
+}
+
+namespace {
+
 inline bool ShouldSkipSurface(void *surfaceInfos, sa::eSurfaceType mat, bool bSeeThrough, bool bShootThrough)
 {
 	const uint32_t m = static_cast<uint32_t>(static_cast<uint8_t>(mat));
@@ -806,9 +950,9 @@ inline bool ShouldSkipSurface(void *surfaceInfos, sa::eSurfaceType mat, bool bSe
 	return false;
 }
 
-// Shared TFaceGroup-accelerated line-vs-CColModel core for ProcessVerticalLine and ProcessLineOfSight.
+// Shared BVH / TFaceGroup-accelerated line-vs-CColModel core for ProcessVerticalLine and ProcessLineOfSight.
 // Mirrors libGTASA.so arm64 0x39f24c / 0x39ec3c bit-for-bit, except triangle tests are pruned
-// against the model's TFaceGroup AABBs instead of brute-forcing all m_nNumTriangles.
+// against embedded binary BVH (0.3.DL custom COLs) or native TFaceGroup AABBs (stock .col archives).
 bool ProcessLineAgainstFaceGroups(const sa::CColLine &worldLine, const sa::CMatrix &mat,
 	sa::CColModel &colModel, sa::CColPoint &outPoint, float &maxTouchDist,
 	bool bSeeThrough, bool bShootThrough, sa::CStoredCollPoly *outPoly, bool countCrossings)
@@ -858,35 +1002,28 @@ bool ProcessLineAgainstFaceGroups(const sa::CColLine &worldLine, const sa::CMatr
 
 	const int32_t numTris = static_cast<int32_t>(colData->m_nNumTriangles);
 	if (numTris > 0 && colData->m_pVertices && colData->m_pTriangles && colData->m_pTrianglePlanes) {
-		const int32_t nGroups = *colData->m_modelSec;
-		const auto *groupsEnd = reinterpret_cast<const colaccel::TFaceGroup *>(colData->m_modelSec);
-		const sa::CVector segDir{
-			localLine.m_vecEnd.x - localLine.m_vecStart.x,
-			localLine.m_vecEnd.y - localLine.m_vecStart.y,
-			localLine.m_vecEnd.z - localLine.m_vecStart.z
-		};
-
-		for (int32_t g = 0; g < nGroups; ++g) {
-			const colaccel::TFaceGroup &fg = groupsEnd[-(g + 1)];
-			if (!colaccel::segmentIntersectsFaceGroup(localLine.m_vecStart, segDir, fg)) {
-				continue;
-			}
-			int32_t start = static_cast<int32_t>(fg.startFace);
-			int32_t end = static_cast<int32_t>(fg.endFace);
-			if (start < 0) start = 0;
-			if (end >= numTris) end = numTris - 1;
-			for (int32_t t = start; t <= end; ++t) {
-				const sa::CColTriangle &tri = colData->m_pTriangles[t];
-				if (ShouldSkipSurface(surfaceInfos, tri.m_nMaterial, bSeeThrough, bShootThrough)) {
-					continue;
+		const colaccel::RaySlab ray = colaccel::RaySlab::fromSegment(localLine.m_vecStart, localLine.m_vecEnd);
+		const bool allowBvh = !colModel.m_bIsSingleColDataAlloc || IsLazyOwnedModelSec(colData->m_modelSec);
+		const bool usedBvh = colaccel::traverseClosestHit(
+			colData->m_modelSec, allowBvh, ray, numTris, bestDist,
+			[&](int32_t start, int32_t end) {
+				for (int32_t t = start; t <= end; ++t) {
+					const sa::CColTriangle &tri = colData->m_pTriangles[t];
+					if (ShouldSkipSurface(surfaceInfos, tri.m_nMaterial, bSeeThrough, bShootThrough)) {
+						continue;
+					}
+					const bool hit = eng::fn::CCollision_ProcessLineTriangle<bool>(
+						&localLine, colData->m_pVertices, &tri, &colData->m_pTrianglePlanes[t],
+						&outPoint, &bestDist, polyArg);
+					if (hit && pCrossings) {
+						++(*pCrossings);
+					}
 				}
-				const bool hit = eng::fn::CCollision_ProcessLineTriangle<bool>(
-					&localLine, colData->m_pVertices, &tri, &colData->m_pTrianglePlanes[t],
-					&outPoint, &bestDist, polyArg);
-				if (hit && pCrossings) {
-					++(*pCrossings);
-				}
-			}
+			});
+		if (usedBvh) {
+			++perfdiag::g_counters.rayBvhAccel;
+		} else {
+			++perfdiag::g_counters.rayFgAccel;
 		}
 	}
 
@@ -905,6 +1042,82 @@ bool ProcessLineAgainstFaceGroups(const sa::CColLine &worldLine, const sa::CMatr
 	return false;
 }
 
+// BVH / TFaceGroup-accelerated boolean any-hit core for CCollision::TestLineOfSight.
+// Mirrors libGTASA.so arm64 0x39e998 / arm32 0x2dc27c bit-for-bit (stock engine ignores
+// bHasFaceGroups completely in TestLineOfSight and brute-forces all m_nNumTriangles!).
+bool TestLineAgainstFaceGroups(const sa::CColLine &worldLine, const sa::CMatrix &mat,
+	sa::CColModel &colModel, bool bSeeThrough, bool bShootThrough)
+{
+	sa::CCollisionData *colData = colModel.m_pColData;
+	sa::CColLine localLine{};
+	localLine.m_vecStart = WorldToLocalOrtho(mat, worldLine.m_vecStart);
+	localLine.m_vecEnd = WorldToLocalOrtho(mat, worldLine.m_vecEnd);
+
+	if (!eng::fn::CCollision_TestLineBox_DW<bool>(&localLine, &colModel.m_boundBox)) {
+		return false;
+	}
+
+	void *surfaceInfos = eng::as<void *>(eng::Sym::g_surfaceInfos);
+
+	if (colData->m_nNumSpheres > 0 && colData->m_pSpheres) {
+		for (int i = 0; i < static_cast<int>(colData->m_nNumSpheres); ++i) {
+			const sa::CColSphere &sph = colData->m_pSpheres[i];
+			if (ShouldSkipSurface(surfaceInfos, sph.m_Surface.m_nMaterial, bSeeThrough, bShootThrough)) {
+				continue;
+			}
+			if (eng::fn::CCollision_TestLineSphere<bool>(&localLine, &sph)) {
+				return true;
+			}
+		}
+	}
+
+	if (colData->m_nNumBoxes > 0 && colData->m_pBoxes) {
+		for (int i = 0; i < static_cast<int>(colData->m_nNumBoxes); ++i) {
+			const sa::CColBox &box = colData->m_pBoxes[i];
+			if (ShouldSkipSurface(surfaceInfos, box.m_Surface.m_nMaterial, bSeeThrough, bShootThrough)) {
+				continue;
+			}
+			if (eng::fn::CCollision_TestLineBox_DW<bool>(&localLine, static_cast<const sa::CBox *>(&box))) {
+				return true;
+			}
+		}
+	}
+
+	eng::fn::CCollision_CalculateTrianglePlanes(colData);
+
+	const int32_t numTris = static_cast<int32_t>(colData->m_nNumTriangles);
+	if (numTris > 0 && colData->m_pVertices && colData->m_pTriangles && colData->m_pTrianglePlanes) {
+		const colaccel::RaySlab ray = colaccel::RaySlab::fromSegment(localLine.m_vecStart, localLine.m_vecEnd);
+		const bool allowBvh = !colModel.m_bIsSingleColDataAlloc || IsLazyOwnedModelSec(colData->m_modelSec);
+		bool usedBvh = false;
+		const bool anyHit = colaccel::traverseAnyHit(
+			colData->m_modelSec, allowBvh, ray, numTris, usedBvh,
+			[&](int32_t start, int32_t end) -> bool {
+				for (int32_t t = start; t <= end; ++t) {
+					const sa::CColTriangle &tri = colData->m_pTriangles[t];
+					if (ShouldSkipSurface(surfaceInfos, tri.m_nMaterial, bSeeThrough, bShootThrough)) {
+						continue;
+					}
+					if (eng::fn::CCollision_TestLineTriangle<bool>(
+							&localLine, colData->m_pVertices, &tri, &colData->m_pTrianglePlanes[t])) {
+						return true;
+					}
+				}
+				return false;
+			});
+		if (usedBvh) {
+			++perfdiag::g_counters.rayBvhAccel;
+		} else {
+			++perfdiag::g_counters.rayFgAccel;
+		}
+		if (anyHit) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 } // namespace
 
 DECL_HOOK(bool, CCollision_ProcessVerticalLine, const sa::CColLine &line, const sa::CMatrix &mat,
@@ -915,7 +1128,14 @@ DECL_HOOK(bool, CCollision_ProcessVerticalLine, const sa::CColLine &line, const 
 	if (!colData || (colData->m_nNumSpheres | colData->m_nNumBoxes | colData->m_nNumTriangles) == 0) {
 		return false;
 	}
-	if (!colData->bHasFaceGroups || !colData->m_modelSec || colData->m_nNumTriangles <= 32 || !IsMatrixOrthonormal(mat)) {
+	++perfdiag::g_counters.rayVertCalls;
+	if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+		EnsureLazyColFaceGroups(colModel);
+	}
+	if (!colData->bHasFaceGroups || !colData->m_modelSec || colData->m_nNumTriangles <= 16 || !IsMatrixOrthonormal(mat)) {
+		if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+			++perfdiag::g_counters.rayUnaccelHighPoly;
+		}
 		return CCollision_ProcessVerticalLine(line, mat, colModel, outPoint, maxTouchDist, bSeeThrough, bShootThrough, outPoly);
 	}
 	const int32_t nGroups = *colData->m_modelSec;
@@ -935,7 +1155,14 @@ DECL_HOOK(bool, CCollision_ProcessLineOfSight, const sa::CColLine &line, const s
 	if (!colData || (colData->m_nNumSpheres | colData->m_nNumBoxes | colData->m_nNumTriangles) == 0) {
 		return false;
 	}
-	if (!colData->bHasFaceGroups || !colData->m_modelSec || colData->m_nNumTriangles <= 32 || !IsMatrixOrthonormal(mat)) {
+	++perfdiag::g_counters.rayLosCalls;
+	if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+		EnsureLazyColFaceGroups(colModel);
+	}
+	if (!colData->bHasFaceGroups || !colData->m_modelSec || colData->m_nNumTriangles <= 16 || !IsMatrixOrthonormal(mat)) {
+		if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+			++perfdiag::g_counters.rayUnaccelHighPoly;
+		}
 		return CCollision_ProcessLineOfSight(line, mat, colModel, outPoint, maxTouchDist, bSeeThrough, bShootThrough);
 	}
 	const int32_t nGroups = *colData->m_modelSec;
@@ -946,12 +1173,64 @@ DECL_HOOK(bool, CCollision_ProcessLineOfSight, const sa::CColLine &line, const s
 		bSeeThrough, bShootThrough, nullptr, true);
 }
 
+DECL_HOOK(bool, CCollision_TestLineOfSight, const sa::CColLine &line, const sa::CMatrix &mat,
+	sa::CColModel &colModel, bool bSeeThrough, bool bShootThrough)
+{
+	sa::CCollisionData *colData = colModel.m_pColData;
+	if (!colData || (colData->m_nNumSpheres | colData->m_nNumBoxes | colData->m_nNumTriangles) == 0) {
+		return false;
+	}
+	++perfdiag::g_counters.rayTestLosCalls;
+	if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+		EnsureLazyColFaceGroups(colModel);
+	}
+	if (!colData->bHasFaceGroups || !colData->m_modelSec || colData->m_nNumTriangles <= 16 || !IsMatrixOrthonormal(mat)) {
+		if (colData->m_nNumTriangles > 16 && !colData->bHasFaceGroups) {
+			++perfdiag::g_counters.rayUnaccelHighPoly;
+		}
+		return CCollision_TestLineOfSight(line, mat, colModel, bSeeThrough, bShootThrough);
+	}
+	const int32_t nGroups = *colData->m_modelSec;
+	if (nGroups <= 0 || nGroups > 4096) {
+		return CCollision_TestLineOfSight(line, mat, colModel, bSeeThrough, bShootThrough);
+	}
+	return TestLineAgainstFaceGroups(line, mat, colModel, bSeeThrough, bShootThrough);
+}
+
+// War Drum Mobile buffs singleplayer max health in CStats::GetFatAndMuscleModifier(9) from PC
+// GTA:SA's StatTypesFloat[24] / 5.69f (= 100.0f at initial 569.0f) to StatTypesFloat[24] * 0.22f
+// (= 125.18f -> CWorld::Players[0].MaxHealth = 125). In SA-MP multiplayer, servers spawn players
+// with 100.0f HP, causing CWidgetPlayerInfo::RenderHealthBar to draw 100 / 125 = 80% full.
+// Restore exact PC 1.0 US formula in online sessions while preserving vanilla singleplayer.
+DECL_HOOK(float, CStats_GetFatAndMuscleModifier, int modId)
+{
+	if (!Client::offlineMode()) {
+		if (modId == 9) { // STAT_MOD_MAX_HEALTH
+			const auto *stats = eng::as<const float *>(eng::Sym::CStats_StatTypesFloat);
+			const float statMaxHealth = stats ? stats[24] : 569.0f;
+			return statMaxHealth / 5.69f;
+		}
+		if (modId == 10) { // STAT_MOD_MAX_HEALTH_LIMIT
+			return 1000.0f / 5.69f;
+		}
+	}
+	return CStats_GetFatAndMuscleModifier(modId);
+}
+
 void InstallWorldHooks()
 {
+#if SAMP_ENABLE_PERF_DIAG
+	REG_HOOK(Boot, CWorld_Process, CWorld_Process, "PerfDiag CWorld::Process sub-timer");
+#endif
+	REG_HOOK(Online, CStats_GetFatAndMuscleModifier, CStats_GetFatAndMuscleModifier, "PC SA-MP 100 HP MaxHealth bar parity");
 	REG_HOOK(Boot, CCollision_Init, CCollision_Init, "Expand CCollision::ms_colModelCache 50 -> 2048 slots");
-	REG_HOOK(Boot, CCollision_ProcessColModels, CCollision_ProcessColModels, "Fast zero-col exit in CCollision::ProcessColModels");
-	REG_HOOK(Boot, CCollision_ProcessVerticalLine, CCollision_ProcessVerticalLine, "TFaceGroup-accelerated CCollision::ProcessVerticalLine");
-	REG_HOOK(Boot, CCollision_ProcessLineOfSight, CCollision_ProcessLineOfSight, "TFaceGroup-accelerated CCollision::ProcessLineOfSight");
+	REG_HOOK(Boot, CColModel_RemoveCollisionVolumes, CColModel_RemoveCollisionVolumes, "Detach lazy BVH/TFaceGroup before RemoveCollisionVolumes");
+	REG_HOOK(Boot, CColModel_Dtor, CColModel_Dtor, "Detach lazy BVH/TFaceGroup before CColModel::~CColModel");
+	REG_HOOK(Boot, CColModel_MakeMultipleAlloc, CColModel_MakeMultipleAlloc, "Detach lazy BVH/TFaceGroup before MakeMultipleAlloc");
+	REG_HOOK(Boot, CCollision_ProcessColModels, CCollision_ProcessColModels, "Fast zero-col exit & lazy TFaceGroup build in ProcessColModels");
+	REG_HOOK(Boot, CCollision_ProcessVerticalLine, CCollision_ProcessVerticalLine, "BVH/TFaceGroup-accelerated CCollision::ProcessVerticalLine");
+	REG_HOOK(Boot, CCollision_ProcessLineOfSight, CCollision_ProcessLineOfSight, "BVH/TFaceGroup-accelerated CCollision::ProcessLineOfSight");
+	REG_HOOK(Boot, CCollision_TestLineOfSight, CCollision_TestLineOfSight, "BVH/TFaceGroup-accelerated CCollision::TestLineOfSight");
 	REG_HOOK(Boot, CRadar_SetCoordBlip, CRadar_SetCoordBlip, "Map click teleport/marker RPC");
 	REG_HOOK(Boot, CRadar_DrawRadarGangOverlay, CRadar_DrawRadarGangOverlay, "SA-MP gang zone radar overlay");
 	REG_HOOK(Boot, CHudColours_GetIntColour, CHudColours_GetIntColour, "SA-MP radar blip RGBA colors");
@@ -973,7 +1252,7 @@ void InstallWorldHooks()
 	REG_HOOK(Boot, CVehicle_UsesSiren, CVehicle_UsesSiren, "Enable horn-siren on non-emergency vehicles with addSiren");
 	REG_HOOK(Boot, CPhysical_Add, CPhysical_Add, "Deduped, null-safe, range-unclamped repeat-sector registration");
 	REG_HOOK(Boot, CPhysical_RemoveAndAdd, CPhysical_RemoveAndAdd, "Deduped & null-safe repeat-sector re-registration for moving entities");
-	REG_HOOK(Boot, CPed_UpdatePosition, CPed_UpdatePosition, "Static object floors: no vehicle-roof acceleration clamp");
+	REG_HOOK(Boot, CPed_ProcessControl_Base, CPed_ProcessControl_Base, "Static SA-MP CObject floors: unlock native SkipPhysics & no roof glue clamp");
 	REG_HOOK(Boot, CWorld_CameraToIgnoreThisObject, CWorld_CameraToIgnoreThisObject, "SetObjectNoCameraCollision camera ignore");
 	REG_HOOK(Boot, CCollision_BuildCacheOfCameraCollision, CCollision_BuildCacheOfCameraCollision, "OOB object camera collision scan");
 	REG_HOOK(Boot, CPlantMgr_ProcessEntryCollisionDataSections_AddLocTris, CPlantMgr_AddLocTris, "Guard bad col triangle indices");

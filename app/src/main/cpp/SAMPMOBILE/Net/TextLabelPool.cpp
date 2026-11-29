@@ -86,6 +86,9 @@ void CTextLabelPool::NewLabel(uint16_t wLabelId, TEXT_LABEL* pLabel)
 		m_bSlotUsed[wLabelId] = true;
 		m_dwLastLosTick[wLabelId] = 0;
 		m_bLastLosVisible[wLabelId] = true;
+		if (static_cast<int>(wLabelId) > m_iLargestLabelId) {
+			m_iLargestLabelId = static_cast<int>(wLabelId);
+		}
 	}
 }
 
@@ -110,6 +113,17 @@ void CTextLabelPool::ClearLabel(uint16_t wLabelId)
 		m_bSlotUsed[wLabelId] = false;
 		m_dwLastLosTick[wLabelId] = 0;
 		m_bLastLosVisible[wLabelId] = true;
+
+		if (static_cast<int>(wLabelId) == m_iLargestLabelId) {
+			int largest = -1;
+			for (int i = m_iLargestLabelId - 1; i >= 0; --i) {
+				if (m_bSlotUsed[i]) {
+					largest = i;
+					break;
+				}
+			}
+			m_iLargestLabelId = largest;
+		}
 	}
 }
 
@@ -118,6 +132,9 @@ void CTextLabelPool::ClearLabel(uint16_t wLabelId)
  */
 void CTextLabelPool::Render(ImGuiRenderer* renderer)
 {
+	if (m_iLargestLabelId < 0) {
+		return;
+	}
 	CPlayerPed* pLocalPed = pGame->FindPlayerPed();
 	if (!pLocalPed || !pLocalPed->m_ped || !pNetGame) {
 		return;
@@ -129,7 +146,7 @@ void CTextLabelPool::Render(ImGuiRenderer* renderer)
 	const float screenH = pUI ? pUI->size().y : 1080.0f;
 	const uint32_t nowTick = GetTickCount();
 
-	for (int i = 0; i < MAX_TEXT_LABELS; i++) {
+	for (int i = 0; i <= m_iLargestLabelId && i < MAX_TEXT_LABELS; i++) {
 		if (!m_bSlotUsed[i]) {
 			continue;
 		}

@@ -13,8 +13,24 @@
 
 static std::unordered_set<RpMaterial*> s_uvAnimUpdatedMaterialsThisFrame;
 static std::unordered_set<const RpGeometry*> s_uvAnimGeometries;
+static uint64_t s_uvAnimGeomBloom = 0;
 static float s_fUVAnimFrameDt = 0.016f;
 static uint32_t s_dwUVAnimLastTick = 0;
+
+static inline uint64_t uvAnimGeomBloomBit(const RpGeometry* geo) noexcept
+{
+	const uintptr_t p = reinterpret_cast<uintptr_t>(geo);
+	return 1ULL << (((p >> 6u) ^ (p >> 13u)) & 63u);
+}
+
+static void rebuildUvAnimGeomBloom() noexcept
+{
+	uint64_t bloom = 0;
+	for (const RpGeometry* geo : s_uvAnimGeometries) {
+		bloom |= uvAnimGeomBloomBit(geo);
+	}
+	s_uvAnimGeomBloom = bloom;
+}
 
 
 void BeginUVAnimFrame()
@@ -101,6 +117,7 @@ RpAtomic* EnableUVAnimAtomicCB(RpAtomic* atomic, void* data)
 			return atomic;
 		}
 		s_uvAnimGeometries.insert(atomic->geometry);
+		s_uvAnimGeomBloom |= uvAnimGeomBloomBit(atomic->geometry);
 
 		if (data) {
 			auto* pObj = reinterpret_cast<CObject*>(data);
@@ -408,11 +425,13 @@ void UnregisterUVAnimRwObject(RwObject* rwObj)
 		return;
 	}
 	ForEachObjectAtomic(rwObj, UnregisterUVAnimAtomicCB, nullptr);
+	rebuildUvAnimGeomBloom();
 }
 
 void ClearAllUVAnimGeometries()
 {
 	s_uvAnimGeometries.clear();
+	s_uvAnimGeomBloom = 0;
 	s_uvAnimUpdatedMaterialsThisFrame.clear();
 }
 
@@ -421,13 +440,16 @@ RwMatrix* FindAtomicUVAnimMatrix(RpAtomic* atomic, bool* outHasDualUV)
 	if (outHasDualUV) {
 		*outHasDualUV = false;
 	}
-	if (s_uvAnimGeometries.empty()) {
+	if (s_uvAnimGeomBloom == 0) {
 		return nullptr;
 	}
 	if (!atomic || *(uint8_t*) atomic != 1 /*rpATOMIC*/ || !atomic->geometry) {
 		return nullptr;
 	}
 	RpGeometry* geo = atomic->geometry;
+	if ((s_uvAnimGeomBloom & uvAnimGeomBloomBit(geo)) == 0) {
+		return nullptr;
+	}
 	if (s_uvAnimGeometries.find(geo) == s_uvAnimGeometries.end()) {
 		return nullptr;
 	}

@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/panel_audio"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -16,7 +14,7 @@
         android:orientation="vertical"
         android:padding="@dimen/_12sdp">
 
-        <!-- 卡片：音量与电台 -->
+        <!-- 卡片 1：音量与电台 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -27,55 +25,33 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/_4sdp"
+                android:tag="theme_accent_text"
                 android:text="@string/ui_settings_panel_audio_001"
                 android:textColor="@color/launcher_accent"
                 android:textSize="@dimen/_9ssp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_2sdp"
-                android:layout_marginBottom="@dimen/_6sdp"
-                android:text="@string/ui_settings_panel_audio_002"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp" />
-
-            <!-- 游戏音效音量 -->
+            <!-- 游戏音效 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_4sdp">
+                android:paddingVertical="@dimen/_5sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_003"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_004"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_003"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaSaSliderView
                     android:id="@+id/slider_sfx_volume"
-                    android:layout_width="@dimen/_115sdp"
+                    android:layout_width="@dimen/_125sdp"
                     android:layout_height="@dimen/_24sdp"
                     android:stepSize="5"
                     android:valueFrom="0"
@@ -96,44 +72,28 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 音乐与电台音量 -->
+            <!-- 音乐与电台 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_6sdp">
+                android:paddingVertical="@dimen/_5sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_005"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_006"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_005"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaSaSliderView
                     android:id="@+id/slider_music_volume"
-                    android:layout_width="@dimen/_115sdp"
+                    android:layout_width="@dimen/_125sdp"
                     android:layout_height="@dimen/_24sdp"
                     android:stepSize="5"
                     android:valueFrom="0"
@@ -154,10 +114,9 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 默认车载电台 (FEA_RSS) -->
+            <!-- 默认车载电台 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -198,7 +157,6 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
             <!-- 车载电台自动调频 -->
@@ -209,29 +167,14 @@
                 android:orientation="horizontal"
                 android:paddingTop="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_009"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_010"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_009"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <Switch
                     android:id="@+id/switch_radio_autotune"
@@ -242,7 +185,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 卡片：联机语音 -->
+        <!-- 卡片 2：实时语音 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -254,6 +197,8 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/_4sdp"
+                android:tag="theme_accent_text"
                 android:text="@string/ui_settings_panel_audio_011"
                 android:textColor="@color/launcher_accent"
                 android:textSize="@dimen/_9ssp"
@@ -262,9 +207,9 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingVertical="@dimen/_6sdp">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -301,44 +246,27 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 语音接收音量 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_6sdp">
+                android:paddingVertical="@dimen/_5sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_014"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_015"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_014"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaSaSliderView
                     android:id="@+id/slider_voice_volume"
-                    android:layout_width="@dimen/_115sdp"
+                    android:layout_width="@dimen/_125sdp"
                     android:layout_height="@dimen/_24sdp"
                     android:stepSize="5"
                     android:valueFrom="0"
@@ -359,40 +287,23 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 启用麦克风发言 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingVertical="@dimen/_5sdp">
+                android:paddingVertical="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_016"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_017"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_016"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <Switch
                     android:id="@+id/switch_voice_mic_enable"
@@ -407,41 +318,25 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 麦克风输入增益 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_6sdp">
+                android:paddingVertical="@dimen/_5sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_018"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_019"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_018"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaSaSliderView
                     android:id="@+id/slider_voice_mic_volume"
-                    android:layout_width="@dimen/_115sdp"
+                    android:layout_width="@dimen/_125sdp"
                     android:layout_height="@dimen/_24sdp"
                     android:stepSize="5"
                     android:valueFrom="0"
@@ -462,10 +357,8 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 麦克风操作触发方式 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -473,29 +366,14 @@
                 android:orientation="horizontal"
                 android:paddingVertical="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_020"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_021"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_020"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaOptionView
                     android:id="@+id/dropdown_voice_mic_mode"
@@ -508,41 +386,25 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 麦克风按钮大小 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_6sdp">
+                android:paddingVertical="@dimen/_5sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_022"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_023"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_022"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <com.sampmobile.launcher.ui.widget.GtaSaSliderView
                     android:id="@+id/slider_voice_btn_size"
-                    android:layout_width="@dimen/_115sdp"
+                    android:layout_width="@dimen/_125sdp"
                     android:layout_height="@dimen/_24sdp"
                     android:stepSize="5"
                     android:valueFrom="50"
@@ -563,40 +425,23 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginTop="@dimen/_4sdp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 显示正在说话玩家列表 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingVertical="@dimen/_5sdp">
+                android:paddingVertical="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_024"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_025"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_024"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <Switch
                     android:id="@+id/switch_voice_speaker_list"
@@ -611,37 +456,21 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 语音自动音量均衡 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingVertical="@dimen/_5sdp">
+                android:paddingVertical="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_026"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_027"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_026"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <Switch
                     android:id="@+id/switch_voice_balancer"
@@ -656,37 +485,21 @@
                 android:layout_height="1dp"
                 android:background="@color/launcher_stroke" />
 
-            <!-- 环境噪音过滤 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingTop="@dimen/_5sdp">
+                android:paddingTop="@dimen/_6sdp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="@dimen/_8sdp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/ui_settings_panel_audio_028"
-                        android:textColor="@color/launcher_text"
-                        android:textSize="@dimen/_9ssp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_1sdp"
-                        android:text="@string/ui_settings_panel_audio_029"
-                        android:textColor="@color/launcher_text_dim"
-                        android:textSize="@dimen/_7ssp" />
-                </LinearLayout>
+                    android:text="@string/ui_settings_panel_audio_028"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_9ssp"
+                    android:textStyle="bold" />
 
                 <Switch
                     android:id="@+id/switch_voice_filter"

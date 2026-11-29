@@ -1,35 +1,25 @@
 package com.sampmobile.launcher.ui.fragment;
 
-
-import com.sampmobile.launcher.utils.I18n;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.BitmapFactory;
-import android.graphics.Typeface;
+import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.os.StatFs;
-import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.Filter;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -39,88 +29,90 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.joom.paranoid.Obfuscate;
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
-
 import com.sampmobile.launcher.BuildConfig;
 import com.sampmobile.launcher.R;
-import com.sampmobile.launcher.download.GamedataInstallerTask;
-import com.sampmobile.launcher.download.GamedataState;
 import com.sampmobile.launcher.ui.GameDataImportDialog;
 import com.sampmobile.launcher.ui.widget.GtaOptionView;
 import com.sampmobile.launcher.ui.widget.GtaSaSliderView;
 import com.sampmobile.launcher.ui.widget.GtaTabStrip;
+import com.sampmobile.launcher.update.AppUpdateManager;
 import com.sampmobile.launcher.utils.ClientSettings;
-import com.sampmobile.launcher.utils.GameDataImporter;
-import com.sampmobile.launcher.utils.GameDataVerifier;
+import com.sampmobile.launcher.utils.I18n;
 import com.sampmobile.launcher.utils.LauncherBackdropManager;
 import com.sampmobile.launcher.utils.LauncherThemeManager;
 import com.sampmobile.launcher.utils.LocaleManager;
 import com.sampmobile.launcher.utils.ServerJoinProfileStore;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 @Obfuscate
 public class SettingsPageFragment extends Fragment implements LauncherThemeManager.ThemeListener {
 
     private static final int CAT_MULTIPLAYER = 0;
-    private static final int CAT_GAMEDATA    = 1;
+    private static final int CAT_APPEARANCE  = 1;
     private static final int CAT_GRAPHICS    = 2;
-    private static final int CAT_CAMERA      = 3;
-    private static final int CAT_CONTROLS    = 4;
+    private static final int CAT_CONTROLS    = 3;
+    private static final int CAT_HUD_CHAT    = 4;
     private static final int CAT_AUDIO       = 5;
-    private static final int CAT_LANGUAGE    = 6;
-    private static final int CAT_HUD_CHAT    = 7;
-    private static final int CAT_SCREENSHOTS = 8;
-    private static final int CAT_LOGS        = 9;
-    private static final int CAT_HELP_ABOUT  = 10;
+    private static final int CAT_GAMEDATA    = 6;
+    private static final int CAT_SCREENSHOTS = 7;
+    private static final int CAT_HELP_ABOUT  = 8;
 
     private static final int[] CATEGORY_TITLE_RES = {
             R.string.settings_cat_multiplayer,
-            R.string.settings_cat_gamedata,
+            R.string.settings_cat_appearance,
             R.string.settings_cat_graphics,
-            R.string.settings_cat_camera,
             R.string.settings_cat_controls,
-            R.string.settings_cat_audio,
-            R.string.settings_cat_language,
             R.string.settings_cat_hud_chat,
+            R.string.settings_cat_audio,
+            R.string.settings_cat_gamedata,
             R.string.settings_cat_screenshots,
-            R.string.settings_cat_logs,
             R.string.settings_cat_help_about
     };
 
-    private static final String[] GAMEDATA_EDITION_ITEMS = {
-            I18n.tr("精简版（推荐）"),
-            I18n.tr("完整版（2.10 GiB）")
+    private static final int[] PANEL_LAYOUTS = {
+            R.layout.settings_panel_multiplayer,
+            R.layout.settings_panel_appearance,
+            R.layout.settings_panel_graphics,
+            R.layout.settings_panel_controls,
+            R.layout.settings_panel_hud_chat,
+            R.layout.settings_panel_audio,
+            R.layout.settings_panel_gamedata,
+            R.layout.settings_panel_screenshots,
+            R.layout.settings_panel_help_about
+    };
+
+    private static final int[][] THEME_PRESETS = {
+            {R.id.btn_theme_gold,      0xFFF2B32C},
+            {R.id.btn_theme_champagne, 0xFFE6C786},
+            {R.id.btn_theme_silver,    0xFFDCE4F0},
+            {R.id.btn_theme_cyan,      0xFF2DD4BF},
+            {R.id.btn_theme_iceblue,   0xFF67C8FF},
+            {R.id.btn_theme_green,     0xFF34D399},
+            {R.id.btn_theme_amber,     0xFFFB923C},
+            {R.id.btn_theme_red,       0xFFF43F5E},
+            {R.id.btn_theme_sakura,    0xFFF48FB1},
+            {R.id.btn_theme_lavender,  0xFFA78BFA},
+            {R.id.btn_theme_blue,      0xFF60A5FA},
+            {R.id.btn_theme_slate,     0xFF94A3B8}
     };
 
     private static int sLastCategory = CAT_MULTIPLAYER;
     private int currentCategory = CAT_MULTIPLAYER;
+    private boolean showingDlCacheSubTab = false;
     final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final SettingsScreenshotController screenshotController = new SettingsScreenshotController(this);
     private final SettingsDiagnosticsController diagnosticsController = new SettingsDiagnosticsController(this);
@@ -136,13 +128,15 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     private MaterialAutoCompleteTextView game_version;
     private GtaOptionView dropdown_aspect_ratio, dropdown_visual_fx, dropdown_shadows, dropdown_car_reflections, dropdown_traffic_mode;
     private GtaOptionView dropdown_ped_cam_zoom, dropdown_veh_cam_height;
-    private GtaOptionView dropdown_targeting_mode, dropdown_touch_steering, dropdown_touch_layout, dropdown_accelerometer;
     private GtaOptionView dropdown_radio_station, dropdown_voice_mic_mode;
     private GtaOptionView dropdown_crosshair_style, dropdown_font_family;
     private GtaOptionView dropdown_app_language;
 
     private TextView btn_gfx_preset_low, btn_gfx_preset_med, btn_gfx_preset_high, btn_gfx_preset_ultra;
-    private TextView btn_open_hud_editor, btn_reset_hud_editor;
+
+    // 数据缓存二级子栏切换
+    private TextView btn_data_sub_base, btn_data_sub_dlcache;
+    private View layout_data_sub_base, layout_data_sub_dlcache;
 
     final ActivityResultLauncher<String[]> gameDataZipPicker =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
@@ -173,22 +167,32 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             });
 
     private Switch voice, timestamp, fullscreen, displayfps, systemkeyboard;
-    private Switch modify_files, fastconnect;
-    private Switch headmove_switch, dlmodels_switch, switch_invert_look, switch_auto_climb;
+    private Switch headmove_switch, switch_invert_look, switch_auto_climb;
     private Switch switch_frame_limiter, switch_free_cam, switch_first_person_look;
-    private Switch switch_bike_steering, switch_vibration, switch_radio_autotune;
+    private Switch switch_vibration, switch_radio_autotune;
     private Switch switch_km_enabled, switch_joypad_invert_x, switch_joypad_invert_y;
     private Switch switch_voice_mic_enable, switch_voice_speaker_list, switch_voice_balancer, switch_voice_filter;
     private Switch switch_show_gta_hud, switch_show_radar, switch_radar_tap_map, switch_show_nametag_weapon;
-    private Switch switch_show_death_window, switch_show_nametags, switch_show_button_panel;
-    private Switch switch_show_screenshot_btn, switch_gta_subtitles, switch_chat_shadow;
+    private Switch switch_show_death_window, switch_show_nametags;
+    private Switch switch_gta_subtitles, switch_chat_shadow;
 
     private View restore_button;
     private View chat_minus, chat_plus;
     private TextView chat_strings;
 
-    private GtaSaSliderView slider_theme_hue;
-    private TextView tv_theme_hue_val;
+    // 全色域主题配色控件
+    private View v_theme_swatch;
+    private EditText et_theme_hex;
+    private GtaSaSliderView slider_theme_hue, slider_theme_sat, slider_theme_val;
+    private TextView tv_theme_hue_val, tv_theme_sat_val, tv_theme_val_val;
+    private final TextView[] themePresetButtons = new TextView[THEME_PRESETS.length];
+    private float themeH = 38f;
+    private float themeS = 0.82f;
+    private float themeV = 0.95f;
+    private boolean syncingThemeControls = false;
+    private int pendingAccentColor = 0;
+    private boolean hasPendingAccentColor = false;
+    private boolean themeFrameScheduled = false;
 
     private View fl_backdrop_preview;
     private ImageView iv_backdrop_preview;
@@ -208,9 +212,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     private GtaSaSliderView slider_cam_sens_x, slider_cam_sens_y, slider_cam_sens_foot, slider_cam_sens_veh, slider_cam_sens_aim;
     private TextView tv_cam_sens_x_val, tv_cam_sens_y_val, tv_cam_sens_foot_val, tv_cam_sens_veh_val, tv_cam_sens_aim_val;
 
-    private GtaSaSliderView slider_joystick_size, slider_shoot_threshold, slider_analog_sens, slider_flick_sens;
-    private TextView tv_joystick_size_val, tv_shoot_threshold_val, tv_analog_sens_val, tv_flick_sens_val;
-
     private GtaSaSliderView slider_sfx_volume, slider_music_volume, slider_voice_volume, slider_voice_mic_volume, slider_voice_btn_size;
     private TextView tv_sfx_volume_val, tv_music_volume_val, tv_voice_volume_val, tv_voice_mic_volume_val, tv_voice_btn_size_val;
 
@@ -220,7 +221,8 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     // 截图模式按钮
     private TextView btn_ss_mode_hud, btn_ss_mode_game;
 
-    // 帮助与关于
+    // 客户端版本更新与帮助关于
+    private TextView tv_general_version_line, btn_check_update_quick;
     private TextView tv_help_mods_body, tv_help_faq_body, tv_help_commands;
     private TextView tv_about_version_line, tv_about_summary, btn_check_update;
 
@@ -229,27 +231,11 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     private long boundSettingsGen = -1L;
     private boolean pageEverShown = false;
     private final boolean[] categoryLoaded = new boolean[PANEL_LAYOUTS.length];
-    private int pendingHue = -1;
-    private boolean hueFrameScheduled = false;
     private RelativeLayout game_version_layout;
-
-    private static final int[] PANEL_LAYOUTS = {
-            R.layout.settings_panel_multiplayer,
-            R.layout.settings_panel_gamedata,
-            R.layout.settings_panel_graphics,
-            R.layout.settings_panel_camera,
-            R.layout.settings_panel_controls,
-            R.layout.settings_panel_audio,
-            R.layout.settings_panel_language,
-            R.layout.settings_panel_hud_chat,
-            R.layout.settings_panel_screenshots,
-            R.layout.settings_panel_logs,
-            R.layout.settings_panel_help_about
-    };
 
     /**
      * Inflates the settings page piecewise: the frame first, then one panel per {@link #step()}.
-     * The launcher runs a step per idle slot, so pre-warming 600+ views never blocks a frame for long.
+     * The launcher runs a step per idle slot, so pre-warming views never blocks a frame for long.
      */
     public static final class ViewBuilder {
         private final LayoutInflater inflater;
@@ -325,9 +311,9 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
 
     /** Called by MainActivity only when actually returning from the :game process. */
     public void onReturningFromGame() {
-        categoryLoaded[CAT_MULTIPLAYER] = false;
+        categoryLoaded[CAT_GAMEDATA] = false;
         categoryLoaded[CAT_SCREENSHOTS] = false;
-        categoryLoaded[CAT_LOGS] = false;
+        categoryLoaded[CAT_HELP_ABOUT] = false;
         boundSettingsGen = -1L;
         if (isAdded() && rootView != null) {
             View parent = (View) rootView.getParent();
@@ -337,9 +323,10 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         }
     }
 
-    /** 供 MainActivity 在缺少游戏数据时一键切到「文件验证」选项卡。 */
+    /** 供 MainActivity 在缺少游戏数据时一键切到「数据缓存 → 基础游戏数据包」选项卡。 */
     public void openGameDataTab() {
         if (categoryPanels == null) return;
+        selectDataSubTab(false);
         if (settingsTabs != null) {
             settingsTabs.setSelectedTab(CAT_GAMEDATA, false);
         }
@@ -364,9 +351,10 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     public void onThemeColorChanged(int accentColor) {
         if (rootView == null || !isAdded()) return;
         LauncherThemeManager.applyThemeToTree(rootView, accentColor);
+        updateThemePickerVisuals(accentColor);
         updateGraphicsPresetUI();
         updateScreenshotModeUI();
-        updateHudEditorButtonUI();
+        updateDataSubTabUI();
         gameDataController.updateFilterUI();
         gameDataController.updateDownloadButtonUI();
         artworkCacheController.updateTheme(accentColor);
@@ -374,17 +362,28 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
     }
 
     private void initViews(View view) {
-
         et_settings_nickname = view.findViewById(R.id.et_settings_nickname);
         samp_version = view.findViewById(R.id.samp_version);
         game_version = view.findViewById(R.id.game_version);
         charset = view.findViewById(R.id.charset);
         game_version_layout = view.findViewById(R.id.game_version_layout);
 
+        tv_general_version_line = view.findViewById(R.id.tv_general_version_line);
+        btn_check_update_quick = view.findViewById(R.id.btn_check_update_quick);
+
+        v_theme_swatch = view.findViewById(R.id.v_theme_swatch);
+        et_theme_hex = view.findViewById(R.id.et_theme_hex);
         slider_theme_hue = view.findViewById(R.id.slider_theme_hue);
+        slider_theme_sat = view.findViewById(R.id.slider_theme_sat);
+        slider_theme_val = view.findViewById(R.id.slider_theme_val);
         tv_theme_hue_val = view.findViewById(R.id.tv_theme_hue_val);
+        tv_theme_sat_val = view.findViewById(R.id.tv_theme_sat_val);
+        tv_theme_val_val = view.findViewById(R.id.tv_theme_val_val);
         if (slider_theme_hue != null) {
             slider_theme_hue.setRainbowMode(true);
+        }
+        for (int i = 0; i < THEME_PRESETS.length; i++) {
+            themePresetButtons[i] = view.findViewById(THEME_PRESETS[i][0]);
         }
 
         fl_backdrop_preview = view.findViewById(R.id.fl_backdrop_preview);
@@ -401,8 +400,10 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         btn_gfx_preset_high = view.findViewById(R.id.btn_gfx_preset_high);
         btn_gfx_preset_ultra = view.findViewById(R.id.btn_gfx_preset_ultra);
 
-        btn_open_hud_editor = view.findViewById(R.id.btn_open_hud_editor);
-        btn_reset_hud_editor = view.findViewById(R.id.btn_reset_hud_editor);
+        btn_data_sub_base = view.findViewById(R.id.btn_data_sub_base);
+        btn_data_sub_dlcache = view.findViewById(R.id.btn_data_sub_dlcache);
+        layout_data_sub_base = view.findViewById(R.id.layout_data_sub_base);
+        layout_data_sub_dlcache = view.findViewById(R.id.layout_data_sub_dlcache);
 
         dropdown_aspect_ratio = view.findViewById(R.id.dropdown_aspect_ratio);
         dropdown_visual_fx = view.findViewById(R.id.dropdown_visual_fx);
@@ -411,10 +412,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         dropdown_traffic_mode = view.findViewById(R.id.dropdown_traffic_mode);
         dropdown_ped_cam_zoom = view.findViewById(R.id.dropdown_ped_cam_zoom);
         dropdown_veh_cam_height = view.findViewById(R.id.dropdown_veh_cam_height);
-        dropdown_targeting_mode = view.findViewById(R.id.dropdown_targeting_mode);
-        dropdown_touch_steering = view.findViewById(R.id.dropdown_touch_steering);
-        dropdown_touch_layout = view.findViewById(R.id.dropdown_touch_layout);
-        dropdown_accelerometer = view.findViewById(R.id.dropdown_accelerometer);
         dropdown_radio_station = view.findViewById(R.id.dropdown_radio_station);
         dropdown_voice_mic_mode = view.findViewById(R.id.dropdown_voice_mic_mode);
         dropdown_crosshair_style = view.findViewById(R.id.dropdown_crosshair_style);
@@ -426,17 +423,13 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         fullscreen = view.findViewById(R.id.fullscreen_switch);
         displayfps = view.findViewById(R.id.displayfps_switch);
         systemkeyboard = view.findViewById(R.id.systemkeyboard_switch);
-        modify_files = view.findViewById(R.id.modify_switch);
-        fastconnect = view.findViewById(R.id.fastconnect_switch);
 
         headmove_switch = view.findViewById(R.id.headmove_switch);
-        dlmodels_switch = view.findViewById(R.id.dlmodels_switch);
         switch_invert_look = view.findViewById(R.id.switch_invert_look);
         switch_auto_climb = view.findViewById(R.id.switch_auto_climb);
         switch_frame_limiter = view.findViewById(R.id.switch_frame_limiter);
         switch_free_cam = view.findViewById(R.id.switch_free_cam);
         switch_first_person_look = view.findViewById(R.id.switch_first_person_look);
-        switch_bike_steering = view.findViewById(R.id.switch_bike_steering);
         switch_vibration = view.findViewById(R.id.switch_vibration);
         switch_radio_autotune = view.findViewById(R.id.switch_radio_autotune);
 
@@ -455,8 +448,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         switch_show_nametag_weapon = view.findViewById(R.id.switch_show_nametag_weapon);
         switch_show_death_window = view.findViewById(R.id.switch_show_death_window);
         switch_show_nametags = view.findViewById(R.id.switch_show_nametags);
-        switch_show_button_panel = view.findViewById(R.id.switch_show_button_panel);
-        switch_show_screenshot_btn = view.findViewById(R.id.switch_show_screenshot_btn);
         switch_gta_subtitles = view.findViewById(R.id.switch_gta_subtitles);
         switch_chat_shadow = view.findViewById(R.id.switch_chat_shadow);
 
@@ -495,15 +486,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         slider_cam_sens_aim = view.findViewById(R.id.slider_cam_sens_aim);
         tv_cam_sens_aim_val = view.findViewById(R.id.tv_cam_sens_aim_val);
 
-        slider_joystick_size = view.findViewById(R.id.slider_joystick_size);
-        tv_joystick_size_val = view.findViewById(R.id.tv_joystick_size_val);
-        slider_shoot_threshold = view.findViewById(R.id.slider_shoot_threshold);
-        tv_shoot_threshold_val = view.findViewById(R.id.tv_shoot_threshold_val);
-        slider_analog_sens = view.findViewById(R.id.slider_analog_sens);
-        tv_analog_sens_val = view.findViewById(R.id.tv_analog_sens_val);
-        slider_flick_sens = view.findViewById(R.id.slider_flick_sens);
-        tv_flick_sens_val = view.findViewById(R.id.tv_flick_sens_val);
-
         slider_sfx_volume = view.findViewById(R.id.slider_sfx_volume);
         tv_sfx_volume_val = view.findViewById(R.id.tv_sfx_volume_val);
         slider_music_volume = view.findViewById(R.id.slider_music_volume);
@@ -520,12 +502,12 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         slider_textlabel_size = view.findViewById(R.id.slider_textlabel_size);
         tv_textlabel_size_val = view.findViewById(R.id.tv_textlabel_size_val);
 
-        // 截图库
+        // 截图相册
         btn_ss_mode_hud = view.findViewById(R.id.btn_ss_mode_hud);
         btn_ss_mode_game = view.findViewById(R.id.btn_ss_mode_game);
         screenshotController.bindViews(view);
 
-        // 问题反馈
+        // 诊断与日志反馈
         diagnosticsController.bindViews(view);
 
         // 帮助与关于
@@ -536,34 +518,35 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         tv_about_summary = view.findViewById(R.id.tv_about_summary);
         btn_check_update = view.findViewById(R.id.btn_check_update);
 
-        // 文件验证与游戏资源选项卡
+        // 数据缓存（基础数据包校验 + 0.3.DL 自定义模型缓存）
         gameDataController.bindViews(view);
-
-        // 0.3.DL 自定义模型缓存管理
         artworkCacheController.bindViews(view);
     }
 
     private void setupCategoryNavigation(View view) {
         categoryPanels = new View[]{
                 view.findViewById(R.id.panel_multiplayer),
-                view.findViewById(R.id.panel_gamedata),
+                view.findViewById(R.id.panel_appearance),
                 view.findViewById(R.id.panel_graphics),
-                view.findViewById(R.id.panel_camera),
                 view.findViewById(R.id.panel_controls),
-                view.findViewById(R.id.panel_audio),
-                view.findViewById(R.id.panel_language),
                 view.findViewById(R.id.panel_hud_chat),
+                view.findViewById(R.id.panel_audio),
+                view.findViewById(R.id.panel_gamedata),
                 view.findViewById(R.id.panel_screenshots),
-                view.findViewById(R.id.panel_logs),
                 view.findViewById(R.id.panel_help_about)
         };
+
+        if (sLastCategory < 0 || sLastCategory >= categoryPanels.length) {
+            sLastCategory = CAT_MULTIPLAYER;
+        }
 
         settingsTabs = view.findViewById(R.id.settings_tabs);
         String[] titles = new String[CATEGORY_TITLE_RES.length];
         for (int i = 0; i < titles.length; i++) {
-            titles[i] = i == CAT_LANGUAGE ? "语言 / Language" : getString(CATEGORY_TITLE_RES[i]);
+            titles[i] = getString(CATEGORY_TITLE_RES[i]);
         }
         settingsTabs.setTabs(titles);
+        settingsTabs.setSelectedTab(sLastCategory, false);
         settingsTabs.setOnTabSelectedListener((index, reselected) -> {
             if (reselected) {
                 if (categoryPanels[index] instanceof android.widget.ScrollView) {
@@ -604,20 +587,259 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             return;
         }
         categoryLoaded[catIdx] = true;
-        if (catIdx == CAT_MULTIPLAYER) {
-            artworkCacheController.refresh();
-        } else if (catIdx == CAT_GAMEDATA) {
+        if (catIdx == CAT_GAMEDATA) {
             gameDataController.refreshVerification();
+            artworkCacheController.refresh();
         } else if (catIdx == CAT_SCREENSHOTS) {
             screenshotController.refresh();
-        } else if (catIdx == CAT_LOGS) {
-            diagnosticsController.refresh();
         } else if (catIdx == CAT_HELP_ABOUT) {
+            diagnosticsController.refresh();
             populateHelpAndAbout();
         }
     }
 
+    private void selectDataSubTab(boolean showDlCache) {
+        showingDlCacheSubTab = showDlCache;
+        if (layout_data_sub_base != null) {
+            layout_data_sub_base.setVisibility(showDlCache ? View.GONE : View.VISIBLE);
+        }
+        if (layout_data_sub_dlcache != null) {
+            layout_data_sub_dlcache.setVisibility(showDlCache ? View.VISIBLE : View.GONE);
+        }
+        updateDataSubTabUI();
+    }
+
+    private void updateDataSubTabUI() {
+        if (btn_data_sub_base == null || btn_data_sub_dlcache == null || !isAdded()) return;
+        int accentColor = LauncherThemeManager.getAccentColor(requireContext());
+        int colorOnAccent = LauncherThemeManager.getOnAccentColor(accentColor);
+        int colorText = requireContext().getResources().getColor(R.color.launcher_text);
+
+        boolean isBase = !showingDlCacheSubTab;
+        btn_data_sub_base.setBackgroundResource(isBase ? R.drawable.launcher_btn_primary : R.drawable.launcher_btn_outline);
+        btn_data_sub_base.setBackgroundTintList(isBase ? ColorStateList.valueOf(accentColor) : null);
+        btn_data_sub_base.setTextColor(isBase ? colorOnAccent : colorText);
+
+        btn_data_sub_dlcache.setBackgroundResource(!isBase ? R.drawable.launcher_btn_primary : R.drawable.launcher_btn_outline);
+        btn_data_sub_dlcache.setBackgroundTintList(!isBase ? ColorStateList.valueOf(accentColor) : null);
+        btn_data_sub_dlcache.setTextColor(!isBase ? colorOnAccent : colorText);
+    }
+
+    private void triggerManualUpdateCheck() {
+        if (!(getActivity() instanceof AppCompatActivity)) return;
+        setUpdateButtonsBusy(true);
+        AppUpdateManager.checkManually((AppCompatActivity) getActivity(), () -> {
+            if (isAdded()) {
+                setUpdateButtonsBusy(false);
+            }
+        });
+    }
+
+    private void setUpdateButtonsBusy(boolean busy) {
+        String label = busy ? I18n.tr("检查中...") : getString(R.string.settings_update_btn);
+        if (btn_check_update_quick != null) {
+            btn_check_update_quick.setEnabled(!busy);
+            btn_check_update_quick.setText(label);
+        }
+        if (btn_check_update != null) {
+            btn_check_update.setEnabled(!busy);
+            btn_check_update.setText(label);
+        }
+    }
+
+    private void syncThemeStateFromSavedColor() {
+        int color = LauncherThemeManager.getAccentColor(requireContext());
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        if (hsv[1] > 0.02f) {
+            themeH = hsv[0];
+        }
+        themeS = hsv[1];
+        themeV = Math.max(0.42f, hsv[2]);
+        syncThemeControlsUI(color, true);
+    }
+
+    private void syncThemeControlsUI(int accentColor, boolean syncHexField) {
+        syncingThemeControls = true;
+        try {
+            int hueDeg = Math.round(themeH) % 360;
+            int satPct = Math.round(themeS * 100f);
+            int valPct = Math.round(themeV * 100f);
+
+            if (slider_theme_hue != null) slider_theme_hue.setValue(hueDeg);
+            if (slider_theme_sat != null) slider_theme_sat.setValue(satPct);
+            if (slider_theme_val != null) slider_theme_val.setValue(valPct);
+
+            if (tv_theme_hue_val != null) tv_theme_hue_val.setText(hueDeg + "°");
+            if (tv_theme_sat_val != null) tv_theme_sat_val.setText(satPct + "%");
+            if (tv_theme_val_val != null) tv_theme_val_val.setText(valPct + "%");
+
+            updateThemeGradients();
+            updateThemePickerVisuals(accentColor);
+
+            if (syncHexField && et_theme_hex != null && !et_theme_hex.hasFocus()) {
+                et_theme_hex.setText(LauncherThemeManager.formatHex(accentColor));
+            }
+        } finally {
+            syncingThemeControls = false;
+        }
+    }
+
+    private void updateThemeGradients() {
+        if (slider_theme_sat != null) {
+            int satStart = Color.HSVToColor(new float[]{themeH, 0f, themeV});
+            int satEnd = Color.HSVToColor(new float[]{themeH, 1f, themeV});
+            slider_theme_sat.setTrackGradient(satStart, satEnd);
+        }
+        if (slider_theme_val != null) {
+            int valStart = Color.HSVToColor(new float[]{themeH, themeS, 0.42f});
+            int valEnd = Color.HSVToColor(new float[]{themeH, themeS, 1f});
+            slider_theme_val.setTrackGradient(valStart, valEnd);
+        }
+    }
+
+    private void updateThemePickerVisuals(int accentColor) {
+        if (v_theme_swatch != null) {
+            v_theme_swatch.setBackgroundTintList(ColorStateList.valueOf(accentColor));
+        }
+        int ar = Color.red(accentColor);
+        int ag = Color.green(accentColor);
+        int ab = Color.blue(accentColor);
+        for (int i = 0; i < THEME_PRESETS.length; i++) {
+            TextView btn = themePresetButtons[i];
+            if (btn == null) continue;
+            int presetColor = THEME_PRESETS[i][1];
+            boolean matched = Math.abs(ar - Color.red(presetColor)) <= 6
+                    && Math.abs(ag - Color.green(presetColor)) <= 6
+                    && Math.abs(ab - Color.blue(presetColor)) <= 6;
+            btn.setBackgroundResource(matched ? R.drawable.launcher_btn_primary : R.drawable.launcher_btn_outline);
+            btn.setBackgroundTintList(matched ? ColorStateList.valueOf(presetColor) : null);
+            btn.setTextColor(matched ? LauncherThemeManager.getOnAccentColor(presetColor) : presetColor);
+        }
+    }
+
+    private void scheduleAccentColorCommit(int color) {
+        pendingAccentColor = color;
+        hasPendingAccentColor = true;
+        if (!themeFrameScheduled && rootView != null) {
+            themeFrameScheduled = true;
+            rootView.postOnAnimation(() -> {
+                themeFrameScheduled = false;
+                if (isAdded() && hasPendingAccentColor) {
+                    hasPendingAccentColor = false;
+                    LauncherThemeManager.setAccentColor(requireContext(), pendingAccentColor);
+                }
+            });
+        }
+    }
+
+    private void setupThemeListeners() {
+        syncThemeStateFromSavedColor();
+
+        for (int i = 0; i < THEME_PRESETS.length; i++) {
+            TextView btn = themePresetButtons[i];
+            final int presetColor = THEME_PRESETS[i][1];
+            if (btn != null) {
+                btn.setOnClickListener(v -> {
+                    float[] hsv = new float[3];
+                    Color.colorToHSV(presetColor, hsv);
+                    if (hsv[1] > 0.02f) themeH = hsv[0];
+                    themeS = hsv[1];
+                    themeV = Math.max(0.42f, hsv[2]);
+                    if (et_theme_hex != null) {
+                        et_theme_hex.clearFocus();
+                    }
+                    syncThemeControlsUI(presetColor, true);
+                    LauncherThemeManager.setAccentColor(requireContext(), presetColor);
+                });
+            }
+        }
+
+        GtaSaSliderView.OnChangeListener onHsvSliderChange = (slider, value, fromUser) -> {
+            if (!fromUser || syncingThemeControls) return;
+            if (slider == slider_theme_hue) {
+                themeH = Math.round(value) % 360f;
+                if (tv_theme_hue_val != null) tv_theme_hue_val.setText(Math.round(value) + "°");
+            } else if (slider == slider_theme_sat) {
+                themeS = Math.max(0f, Math.min(1f, value / 100f));
+                if (tv_theme_sat_val != null) tv_theme_sat_val.setText(Math.round(value) + "%");
+            } else if (slider == slider_theme_val) {
+                themeV = Math.max(0.42f, Math.min(1f, value / 100f));
+                if (tv_theme_val_val != null) tv_theme_val_val.setText(Math.round(value) + "%");
+            }
+            updateThemeGradients();
+            int color = Color.HSVToColor(new float[]{themeH, themeS, themeV});
+            if (et_theme_hex != null && !et_theme_hex.hasFocus()) {
+                syncingThemeControls = true;
+                et_theme_hex.setText(LauncherThemeManager.formatHex(color));
+                syncingThemeControls = false;
+            }
+            scheduleAccentColorCommit(color);
+        };
+
+        if (slider_theme_hue != null) slider_theme_hue.addOnChangeListener(onHsvSliderChange);
+        if (slider_theme_sat != null) slider_theme_sat.addOnChangeListener(onHsvSliderChange);
+        if (slider_theme_val != null) slider_theme_val.addOnChangeListener(onHsvSliderChange);
+
+        if (et_theme_hex != null) {
+            et_theme_hex.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    if (syncingThemeControls || updatingWidgets) return;
+                    Integer parsed = LauncherThemeManager.parseHexColor(s.toString());
+                    if (parsed != null) {
+                        float[] hsv = new float[3];
+                        Color.colorToHSV(parsed, hsv);
+                        if (hsv[1] > 0.02f) themeH = hsv[0];
+                        themeS = hsv[1];
+                        themeV = Math.max(0.42f, hsv[2]);
+                        syncThemeControlsUI(parsed, false);
+                        LauncherThemeManager.setAccentColor(requireContext(), parsed);
+                    }
+                }
+            });
+            et_theme_hex.setOnEditorActionListener((tv, actionId, ev) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    tv.clearFocus();
+                    syncThemeControlsUI(LauncherThemeManager.getAccentColor(requireContext()), true);
+                }
+                return false;
+            });
+            et_theme_hex.setOnFocusChangeListener((v, hasFocus) -> {
+                if (!hasFocus && isAdded() && !syncingThemeControls) {
+                    syncThemeControlsUI(LauncherThemeManager.getAccentColor(requireContext()), true);
+                }
+            });
+        }
+    }
+
     private void setupListeners(View view) {
+        String versionLineText = String.format(Locale.US,
+                I18n.tr("SA-MP Mobile 移动端联机客户端  ·  版本 v%s"),
+                BuildConfig.VERSION_NAME);
+        if (tv_general_version_line != null) {
+            tv_general_version_line.setText(versionLineText);
+        }
+        if (btn_check_update_quick != null) {
+            btn_check_update_quick.setOnClickListener(v -> triggerManualUpdateCheck());
+        }
+        if (btn_check_update != null) {
+            btn_check_update.setOnClickListener(v -> triggerManualUpdateCheck());
+        }
+
+        if (btn_data_sub_base != null) {
+            btn_data_sub_base.setOnClickListener(v -> selectDataSubTab(false));
+        }
+        if (btn_data_sub_dlcache != null) {
+            btn_data_sub_dlcache.setOnClickListener(v -> selectDataSubTab(true));
+        }
+
         et_settings_nickname.setText(ServerJoinProfileStore.get(requireContext())
                 .getDefaultNickname(settings.getString("nick_name")));
         et_settings_nickname.addTextChangedListener(new TextWatcher() {
@@ -646,7 +868,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             }
         });
         et_settings_nickname.setOnEditorActionListener((tv, actionId, event) -> {
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && isAdded()) {
+            if (actionId == EditorInfo.IME_ACTION_DONE && isAdded()) {
                 String nick = tv.getText().toString().trim();
                 if (!nick.isEmpty()) {
                     ServerJoinProfileStore.updateDefaultNickname(requireContext(), nick, true);
@@ -692,47 +914,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             });
         }
 
-        // 启动器主题配色预设与自定义滑条
-        int[][] themePresets = {
-                {R.id.btn_theme_gold, 38},
-                {R.id.btn_theme_cyan, 186},
-                {R.id.btn_theme_green, 145},
-                {R.id.btn_theme_red, 355},
-                {R.id.btn_theme_purple, 271},
-                {R.id.btn_theme_blue, 216}
-        };
-        for (int[] preset : themePresets) {
-            View btn = view.findViewById(preset[0]);
-            final int hue = preset[1];
-            if (btn != null) {
-                btn.setOnClickListener(v -> {
-                    if (slider_theme_hue != null) slider_theme_hue.setValue(hue);
-                    if (tv_theme_hue_val != null) tv_theme_hue_val.setText(hue + "°");
-                    LauncherThemeManager.setHue(requireContext(), hue);
-                });
-            }
-        }
-        if (slider_theme_hue != null) {
-            int savedHue = LauncherThemeManager.getHue(requireContext());
-            slider_theme_hue.setValue(savedHue);
-            if (tv_theme_hue_val != null) tv_theme_hue_val.setText(savedHue + "°");
-            slider_theme_hue.addOnChangeListener((s, value, fromUser) -> {
-                int hue = Math.round(value);
-                if (tv_theme_hue_val != null) tv_theme_hue_val.setText(hue + "°");
-                if (fromUser) {
-                    pendingHue = hue;
-                    if (!hueFrameScheduled && rootView != null) {
-                        hueFrameScheduled = true;
-                        rootView.postOnAnimation(() -> {
-                            hueFrameScheduled = false;
-                            if (isAdded() && pendingHue >= 0) {
-                                LauncherThemeManager.setHue(requireContext(), pendingHue);
-                            }
-                        });
-                    }
-                }
-            });
-        }
+        setupThemeListeners();
 
         bindStringOptionDropdown(samp_version, ClientSettings.SAMP_VERSIONS, "samp_version");
         bindStringOptionDropdown(charset, ClientSettings.CHARSETS, "charset");
@@ -749,10 +931,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         bindIntOptionDropdown(dropdown_traffic_mode, ClientSettings.TRAFFIC_OPTIONS, "gta_traffic_mode", false);
         bindIntOptionDropdown(dropdown_veh_cam_height, ClientSettings.VEH_CAM_OPTIONS, "veh_cam_height", false);
         bindIntOptionDropdown(dropdown_ped_cam_zoom, ClientSettings.PED_ZOOM_OPTIONS, "ped_cam_zoom", false);
-        bindIntOptionDropdown(dropdown_targeting_mode, ClientSettings.TARGETING_OPTIONS, "targeting_mode", false);
-        bindIntOptionDropdown(dropdown_touch_steering, ClientSettings.STEERING_OPTIONS, "touch_steering", false);
-        bindIntOptionDropdown(dropdown_touch_layout, ClientSettings.LAYOUT_OPTIONS, "touch_layout", false);
-        bindIntOptionDropdown(dropdown_accelerometer, ClientSettings.ACCEL_OPTIONS, "accelerometer", false);
         bindIntOptionDropdown(dropdown_radio_station, ClientSettings.RADIO_STATION_OPTIONS, "radio_station", false);
         bindStringOptionDropdown(dropdown_voice_mic_mode, ClientSettings.VOICE_MIC_MODES, "voice_mic_mode");
         bindStringOptionDropdown(dropdown_crosshair_style, ClientSettings.CROSSHAIR_STYLES, "crosshair_style");
@@ -764,34 +942,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         btn_gfx_preset_med.setOnClickListener(v -> applyGraphicsPreset(1, 1, 1, 80, 60, I18n.tr("均衡标准")));
         btn_gfx_preset_high.setOnClickListener(v -> applyGraphicsPreset(2, 1, 2, 100, 75, I18n.tr("高清画质")));
         btn_gfx_preset_ultra.setOnClickListener(v -> applyGraphicsPreset(3, 2, 3, 100, 100, I18n.tr("极致画质")));
-
-        // 自定义游戏按键位置 (Change Button Position)
-        if (btn_open_hud_editor != null) {
-            btn_open_hud_editor.setOnClickListener(v -> {
-                boolean next = !settings.getBoolean("open_hud_edit_on_start");
-                savePreference("open_hud_edit_on_start", next);
-                updateHudEditorButtonUI();
-                if (next) {
-                    Toast.makeText(requireContext(), I18n.tr("已开启：下次进入游戏将自动打开按键位置调整界面（游戏内也可随时点击底部 HUD 键或输入 /hudedit 打开）"), Toast.LENGTH_LONG).show();
-                } else {
-                    Toast.makeText(requireContext(), I18n.tr("已取消进服自动打开按键位置调整"), Toast.LENGTH_SHORT).show();
-                }
-            });
-        }
-        if (btn_reset_hud_editor != null) {
-            btn_reset_hud_editor.setOnClickListener(v -> {
-                showAlertDialog(I18n.tr("确定要删除自定义按键布局文件 (Adjustable.cfg)，恢复 GTA:SA 原版默认按键位置吗？"), (d, w) -> {
-                    File adjFile = new File(requireContext().getExternalFilesDir(null), "Adjustable.cfg");
-                    if (adjFile.exists()) {
-                        adjFile.delete();
-                    }
-                    savePreference("open_hud_edit_on_start", false);
-                    updateHudEditorButtonUI();
-                    Toast.makeText(requireContext(), I18n.tr("已恢复默认游戏按键位置"), Toast.LENGTH_SHORT).show();
-                    d.dismiss();
-                }, (d, w) -> d.dismiss());
-            });
-        }
 
         // 重置聊天框布局
         view.findViewById(R.id.btn_reset_chat_layout).setOnClickListener(v -> {
@@ -822,7 +972,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         view.findViewById(R.id.btn_ss_refresh).setOnClickListener(v -> screenshotController.refresh());
         view.findViewById(R.id.btn_ss_clear_all).setOnClickListener(v -> screenshotController.confirmClear());
 
-        // 问题反馈操作按钮
+        // 诊断与反馈操作按钮
         view.findViewById(R.id.btn_log_refresh).setOnClickListener(v -> {
             diagnosticsController.refresh();
             Toast.makeText(requireContext(), I18n.tr("运行状态检测已刷新"), Toast.LENGTH_SHORT).show();
@@ -837,7 +987,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         setupSliders();
         updateGraphicsPresetUI();
         updateScreenshotModeUI();
-        updateHudEditorButtonUI();
+        updateDataSubTabUI();
     }
 
     private void setupLanguageDropdown() {
@@ -943,7 +1093,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
 
         TextView[] btns = {btn_gfx_preset_low, btn_gfx_preset_med, btn_gfx_preset_high, btn_gfx_preset_ultra};
         int accentColor = LauncherThemeManager.getAccentColor(requireContext());
-        int colorOnAccent = requireContext().getResources().getColor(R.color.launcher_on_accent);
+        int colorOnAccent = LauncherThemeManager.getOnAccentColor(accentColor);
         int colorText = requireContext().getResources().getColor(R.color.launcher_text);
 
         for (int i = 0; i < btns.length; i++) {
@@ -952,16 +1102,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             btns[i].setBackgroundTintList(selected ? ColorStateList.valueOf(accentColor) : null);
             btns[i].setTextColor(selected ? colorOnAccent : colorText);
         }
-    }
-
-    private void updateHudEditorButtonUI() {
-        if (btn_open_hud_editor == null || !isAdded()) return;
-        boolean scheduled = settings.getBoolean("open_hud_edit_on_start");
-        int accentColor = LauncherThemeManager.getAccentColor(requireContext());
-        btn_open_hud_editor.setBackgroundTintList(ColorStateList.valueOf(accentColor));
-        btn_open_hud_editor.setText(scheduled
-                ? I18n.tr("✓ 已预约：下次进入游戏将自动打开按键调整")
-                : I18n.tr("进入游戏时自动打开按键位置调整"));
     }
 
     private void setupSliders() {
@@ -980,11 +1120,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         bindSlider(slider_cam_sens_foot, tv_cam_sens_foot_val, "cam_sens_foot", false, "%", false);
         bindSlider(slider_cam_sens_veh, tv_cam_sens_veh_val, "cam_sens_veh", false, "%", false);
         bindSlider(slider_cam_sens_aim, tv_cam_sens_aim_val, "cam_sens_aim", false, "%", false);
-
-        bindSlider(slider_joystick_size, tv_joystick_size_val, "joystick_size", false, "%", false);
-        bindSlider(slider_shoot_threshold, tv_shoot_threshold_val, "shoot_threshold", false, "%", false);
-        bindSlider(slider_analog_sens, tv_analog_sens_val, "analog_sensitivity", false, "%", false);
-        bindSlider(slider_flick_sens, tv_flick_sens_val, "flick_sensitivity", false, "%", false);
 
         bindSlider(slider_sfx_volume, tv_sfx_volume_val, "sfx_volume", false, "%", false);
         bindSlider(slider_music_volume, tv_music_volume_val, "music_volume", false, "%", false);
@@ -1033,15 +1168,12 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         map.put(fullscreen, "fullscreen");
         map.put(displayfps, "display_fps");
         map.put(voice, "voice_chat");
-        map.put(fastconnect, "fast_connect");
         map.put(headmove_switch, "head_move");
-        map.put(dlmodels_switch, "dl_custom_models");
         map.put(switch_invert_look, "invert_look");
         map.put(switch_auto_climb, "auto_climb");
         map.put(switch_frame_limiter, "frame_limiter");
         map.put(switch_free_cam, "free_cam");
         map.put(switch_first_person_look, "first_person_look");
-        map.put(switch_bike_steering, "bike_steering");
         map.put(switch_vibration, "vibration");
         map.put(switch_radio_autotune, "radio_autotune");
         map.put(switch_km_enabled, "km_enabled");
@@ -1057,8 +1189,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         map.put(switch_show_nametag_weapon, "show_nametag_weapon");
         map.put(switch_show_death_window, "show_death_window");
         map.put(switch_show_nametags, "show_nametags");
-        map.put(switch_show_button_panel, "show_button_panel");
-        map.put(switch_show_screenshot_btn, "show_screenshot_btn");
         map.put(switch_gta_subtitles, "gta_subtitles");
         map.put(switch_chat_shadow, "chat_shadow");
         return map;
@@ -1068,7 +1198,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         for (Map.Entry<CompoundButton, String> entry : buildSwitchMap().entrySet()) {
             setupSwitch(entry.getKey(), entry.getValue());
         }
-        setupSwitchWithWarning(modify_files);
     }
 
     private void setupSwitch(CompoundButton switchButton, String key) {
@@ -1082,28 +1211,11 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         });
     }
 
-    private void setupSwitchWithWarning(CompoundButton switchButton) {
-        if (switchButton == null) return;
-        switchButton.setOnCheckedChangeListener(null);
-        switchButton.setChecked(settings.getBoolean("modify_files"));
-
-        switchButton.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (updatingWidgets) return;
-            if (isChecked && buttonView.isPressed()) {
-                showAlertDialog(I18n.tr("开启此选项后，启动器将跳过原始文件完整性检查。若因手工替换数据包导致游戏异常，请关闭此选项。"),
-                        (dialog, which) -> dialog.dismiss(), (dialog, which) -> {
-                            switchButton.setChecked(false);
-                            dialog.dismiss();
-                        });
-            }
-            savePreference("modify_files", isChecked);
-        });
-    }
-
     private void setupRestoreButton() {
         restore_button.setOnClickListener(v -> showAlertDialog(I18n.tr("确定要将所有联机、画面、镜头、操作、音频与界面设置恢复为默认值吗？"), (dialog, which) -> {
             settings = ClientSettings.resetDefaults(requireContext());
-            LauncherThemeManager.setHue(requireContext(), LauncherThemeManager.DEFAULT_HUE);
+            themeH = 38f;
+            LauncherThemeManager.resetDefaults(requireContext());
             LauncherBackdropManager.resetDefaults(requireContext());
             setWidgetsForSettings();
             Toast.makeText(requireContext(), I18n.tr("已恢复全部默认设置"), Toast.LENGTH_SHORT).show();
@@ -1181,12 +1293,9 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
                     entry.getKey().setChecked(settings.getBoolean(entry.getValue()));
                 }
             }
-            modify_files.setChecked(settings.getBoolean("modify_files"));
             chat_strings.setText(String.valueOf(settings.getInt("chat_strings")));
 
-            int hue = LauncherThemeManager.getHue(requireContext());
-            if (slider_theme_hue != null) slider_theme_hue.setValue(hue);
-            if (tv_theme_hue_val != null) tv_theme_hue_val.setText(hue + "°");
+            syncThemeStateFromSavedColor();
             updateBackdropPreviewUI();
 
             samp_version.setText(ClientSettings.labelForStringOption(ClientSettings.SAMP_VERSIONS, settings.getString("samp_version")), false);
@@ -1200,10 +1309,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             setIntDropdownText(dropdown_traffic_mode, ClientSettings.TRAFFIC_OPTIONS, "gta_traffic_mode");
             setIntDropdownText(dropdown_ped_cam_zoom, ClientSettings.PED_ZOOM_OPTIONS, "ped_cam_zoom");
             setIntDropdownText(dropdown_veh_cam_height, ClientSettings.VEH_CAM_OPTIONS, "veh_cam_height");
-            setIntDropdownText(dropdown_targeting_mode, ClientSettings.TARGETING_OPTIONS, "targeting_mode");
-            setIntDropdownText(dropdown_touch_steering, ClientSettings.STEERING_OPTIONS, "touch_steering");
-            setIntDropdownText(dropdown_touch_layout, ClientSettings.LAYOUT_OPTIONS, "touch_layout");
-            setIntDropdownText(dropdown_accelerometer, ClientSettings.ACCEL_OPTIONS, "accelerometer");
             setIntDropdownText(dropdown_radio_station, ClientSettings.RADIO_STATION_OPTIONS, "radio_station");
             setStringDropdownText(dropdown_voice_mic_mode, ClientSettings.VOICE_MIC_MODES, "voice_mic_mode");
             setStringDropdownText(dropdown_crosshair_style, ClientSettings.CROSSHAIR_STYLES, "crosshair_style");
@@ -1225,11 +1330,6 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
             syncSlider(slider_cam_sens_veh, tv_cam_sens_veh_val, "cam_sens_veh", false, "%");
             syncSlider(slider_cam_sens_aim, tv_cam_sens_aim_val, "cam_sens_aim", false, "%");
 
-            syncSlider(slider_joystick_size, tv_joystick_size_val, "joystick_size", false, "%");
-            syncSlider(slider_shoot_threshold, tv_shoot_threshold_val, "shoot_threshold", false, "%");
-            syncSlider(slider_analog_sens, tv_analog_sens_val, "analog_sensitivity", false, "%");
-            syncSlider(slider_flick_sens, tv_flick_sens_val, "flick_sensitivity", false, "%");
-
             syncSlider(slider_sfx_volume, tv_sfx_volume_val, "sfx_volume", false, "%");
             syncSlider(slider_music_volume, tv_music_volume_val, "music_volume", false, "%");
             syncSlider(slider_voice_volume, tv_voice_volume_val, "voice_volume", false, "%");
@@ -1241,7 +1341,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
 
             updateGraphicsPresetUI();
             updateScreenshotModeUI();
-            updateHudEditorButtonUI();
+            updateDataSubTabUI();
         } finally {
             updatingWidgets = false;
         }
@@ -1261,7 +1361,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         if (btn_ss_mode_hud == null || btn_ss_mode_game == null || !isAdded()) return;
         String mode = settings.getString("screenshot_mode");
         int accentColor = LauncherThemeManager.getAccentColor(requireContext());
-        int colorOnAccent = requireContext().getResources().getColor(R.color.launcher_on_accent);
+        int colorOnAccent = LauncherThemeManager.getOnAccentColor(accentColor);
         int colorText = requireContext().getResources().getColor(R.color.launcher_text);
 
         boolean isHud = !ClientSettings.SCREENSHOT_MODE_GAME.equalsIgnoreCase(mode);
@@ -1280,69 +1380,33 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
 
     private void populateHelpAndAbout() {
         tv_help_mods_body.setText(
-                I18n.tr("1. 在哪里开启和管理模组？\n")
-                + I18n.tr("请返回启动器主界面，点击最左侧导航栏的「模组」板块。您可以在模组板块中统一开启或关闭各类加载器，并单独管理每一个模组包与脚本。\n\n")
-                + I18n.tr("2. 如何安装车包、人物皮肤、武器与贴图音效模组？\n")
-                + I18n.tr("客户端支持免打包文件替换。只需将下载好的模组文件夹（内含 .dff 模型、.txd 贴图或音效文件）放入游戏数据目录的 modloader/ 文件夹下，随后在主界面「模组」板块开启资源加载器即可自动生效，不会破坏原始数据包。\n\n")
-                + I18n.tr("3. 如何使用 Lua 辅助脚本与原生扩展插件？\n")
-                + I18n.tr("• Lua 脚本：将 .lua 脚本文件放入 monetloader/ 目录，并在主界面「模组」板块中启用脚本加载器；\n")
-                + I18n.tr("• 原生插件与画质补丁：在主界面「模组」板块中可一键开启扩展插件与引擎修复补丁，点击「画质补丁配置」还可按需开关各项渲染优化。\n\n")
-                + I18n.tr("4. 安装新模组后进游戏闪退怎么办？\n")
-                + I18n.tr("不同模组之间可能存在模型 ID 冲突或旧版脚本不兼容。只需在主界面「模组」板块中暂时关闭最近新增的模组开关，即可立即恢复正常进服；也可在本页「问题反馈」中一键复制故障信息交由开发者排查。"));
+                I18n.tr("• 模组开关：在启动器左侧「模组」页统一启用或停用 Modloader、CLEO、MonetLoader 与 AML 插件。\n")
+                + I18n.tr("• 模型与贴图：将含 .dff / .txd / 音效的文件夹放入 modloader/ 目录即可免改包生效。\n")
+                + I18n.tr("• Lua 脚本：将 .lua 放入 monetloader/ 目录并在「模组」页开启脚本加载器。\n")
+                + I18n.tr("• 闪退排查：优先关闭最近新增模组，或点击上方「复制故障报告」发送排查。"));
 
         tv_help_faq_body.setText(
-                I18n.tr("1. 如何使用自由镜头、调整摇杆大小或自定义游戏按键位置？\n")
-                + I18n.tr("• 自由镜头：在「镜头设置」中开启「自由镜头（镜头不自动回正）」，行走或驾车时镜头将始终停留在您旋转到的方向；\n")
-                + I18n.tr("• 分段灵敏度：在「镜头设置」中可分别调节步行、载具与开镜瞄准时的独立镜头灵敏度；\n")
-                + I18n.tr("• 自定义按键位置：在「操作设置」中点击「进入游戏时自动打开按键位置调整」（或在游戏内展开底部快捷栏点击 HUD 键 / 输入 /hudedit），即可像单机版一样自由拖拽和缩放屏幕按键。\n\n")
-                + I18n.tr("2. 步战时如何切换视角远近、开镜瞄准、格挡或乘坐副驾驶？\n")
-                + I18n.tr("• 切换视角：点击游戏画面右上角的镜头图标即可在近距、标准、远距视角间切换，也可在「镜头设置」中设定默认距离；\n")
-                + I18n.tr("• 瞄准与射击：持枪时点击右侧独立准星按钮进入瞄准状态，轻点开火键单发点射、按住连续射击；\n")
-                + I18n.tr("• 近战格挡：徒手或持近战武器时按住格挡键即可保持防御姿态；\n")
-                + I18n.tr("• 乘坐副驾驶：靠近载具时点击屏幕右侧出现的 G 键图标，或展开底部功能键盘点击 G。\n\n")
-                + I18n.tr("3. 进入服务器后中文显示为乱码怎么解决？\n")
-                + I18n.tr("在「联机设置」中修改「服务器文字编码」：国内大多数服务器使用 GBK 编码，部分新版服务器使用 UTF-8，港台服务器常使用 BIG5。\n\n")
-                + I18n.tr("4. 如何拍摄不含聊天框和界面按钮的纯净游戏截图？\n")
-                + I18n.tr("在「截图库」中将截图范围设为「仅游戏画面」，或在游戏聊天框直接输入 /ss game，即可拍摄隐藏所有界面与按键的纯净游戏画面。"));
+                I18n.tr("• 自定义按键与摇杆：进入游戏后点顶部工具栏「HUD」（或输入 /hudedit）自由拖拽缩放按键、摇杆区与组合键。\n")
+                + I18n.tr("• 中文乱码：在「联机常规」中将文字编码切换为 GBK 或 UTF-8。\n")
+                + I18n.tr("• 纯净截图：在「截图相册」设为「仅游戏画面」，或局内输入 /ss game。"));
 
         tv_help_commands.setText(
-                I18n.tr("/ss 或 /screenshot      立即截图（也可点击底部快捷键盘 F8）\n")
-                + I18n.tr("/ss game               强制拍摄一张不含界面与聊天的纯净画面\n")
-                + I18n.tr("/hudedit               打开游戏内触控按键位置与大小编辑器\n")
-                + I18n.tr("/freecam               实时开关自由镜头（镜头不自动回正）\n")
-                + I18n.tr("/headmove              开关角色头部随视角方向转动\n")
-                + I18n.tr("/pagesize [5-20]       修改聊天窗口同时显示的消息行数\n")
-                + I18n.tr("/timestamp             开关聊天消息前方的接收时间显示\n")
-                + I18n.tr("/clearmychat           清空当前聊天窗口的历史消息\n")
-                + I18n.tr("/save [备注]           记录当前人物或车辆坐标\n")
-                + I18n.tr("/dl                    开关周围载具编号与距离坐标显示\n")
-                + I18n.tr("/dw                    开关右侧击杀通报列表\n")
-                + I18n.tr("/q 或 /quit            断开服务器连接并退出游戏"));
+                I18n.tr("/hudedit        打开触控按键与摇杆实时编辑器\n")
+                + I18n.tr("/freecam        开关自由镜头（视角不自动回正）\n")
+                + I18n.tr("/ss [game]      保存截图（加 game 隐藏全部界面）\n")
+                + I18n.tr("/pagesize 5-20  修改聊天显示行数\n")
+                + I18n.tr("/timestamp      开关聊天时间前缀\n")
+                + I18n.tr("/clearmychat    清空当前聊天记录\n")
+                + I18n.tr("/dl  /dw        开关载具调试信息 / 击杀通报\n")
+                + I18n.tr("/save [备注]    记录当前坐标到 savedpositions.txt\n")
+                + I18n.tr("/q 或 /quit     断开连接并退出游戏"));
 
         tv_about_version_line.setText(String.format(Locale.US,
                 I18n.tr("SA-MP Mobile 移动端联机客户端  ·  版本 v%s"),
                 BuildConfig.VERSION_NAME));
 
-        if (btn_check_update != null) {
-            btn_check_update.setText(I18n.tr("检查更新"));
-            btn_check_update.setOnClickListener(v -> {
-                if (!(getActivity() instanceof androidx.appcompat.app.AppCompatActivity)) return;
-                btn_check_update.setEnabled(false);
-                btn_check_update.setText(I18n.tr("检查中..."));
-                com.sampmobile.launcher.update.AppUpdateManager.checkManually(
-                        (androidx.appcompat.app.AppCompatActivity) getActivity(),
-                        () -> {
-                            if (btn_check_update != null) {
-                                btn_check_update.setEnabled(true);
-                                btn_check_update.setText(I18n.tr("检查更新"));
-                            }
-                        });
-            });
-        }
-
         tv_about_summary.setText(
-                I18n.tr("专为移动端打造的圣安地列斯多人联机启动器与游戏客户端，全面支持 0.3.7 与 0.3.DL 服务器协议，集成原生画质调节、纯净截图库与模块化扩展支持。\n\n")
-                + I18n.tr("开源致谢：基于 Alyn SA-MP Mobile 二次开发，致谢 AML / MonetLoader / CLEO 等社区开源项目。"));
+                I18n.tr("支持 SA-MP 0.3.7 / 0.3.DL 与 open.mp 联机协议 · 基于 Alyn SA-MP Mobile 二次开发，致谢 AML / MonetLoader / CLEO 等开源项目。"));
     }
 
     // ════════════════════════════════════════════════════════════════════════

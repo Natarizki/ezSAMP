@@ -71,8 +71,12 @@ public final class AppUpdateManifest {
      * followed by the permanent {@code open-mp.cn} primary and fallback URLs.
      */
     public static List<String> resolveManifestUrls(String overrideUrl) {
+        return resolveManifestUrls(overrideUrl, false);
+    }
+
+    public static List<String> resolveManifestUrls(String overrideUrl, boolean allowCleartext) {
         Set<String> urls = new LinkedHashSet<>();
-        if (isValidHttpUrl(overrideUrl)) {
+        if (isValidUpdateUrl(overrideUrl, allowCleartext)) {
             urls.add(overrideUrl.trim());
         }
         urls.add(DEFAULT_PRIMARY_URL);
@@ -81,6 +85,10 @@ public final class AppUpdateManifest {
     }
 
     public static AppUpdateManifest parse(String json) throws ParseException {
+        return parse(json, false);
+    }
+
+    public static AppUpdateManifest parse(String json, boolean allowCleartext) throws ParseException {
         if (json == null || json.trim().isEmpty()) {
             throw new ParseException("Empty update manifest");
         }
@@ -104,8 +112,8 @@ public final class AppUpdateManifest {
         int minVersionCode = Math.max(0, optInt(root, "minVersionCode", 0));
 
         String apkUrl = optString(root, "apkUrl").trim();
-        if (!apkUrl.isEmpty() && !isValidHttpUrl(apkUrl)) {
-            throw new ParseException("Invalid apkUrl scheme");
+        if (!apkUrl.isEmpty() && !isValidUpdateUrl(apkUrl, allowCleartext)) {
+            throw new ParseException("Invalid or insecure apkUrl (HTTPS required)");
         }
 
         List<String> fallbacks = new ArrayList<>();
@@ -114,7 +122,7 @@ public final class AppUpdateManifest {
             for (Object item : (List<?>) fbObj) {
                 if (item instanceof String) {
                     String u = ((String) item).trim();
-                    if (isValidHttpUrl(u) && !u.equals(apkUrl) && !fallbacks.contains(u)) {
+                    if (isValidUpdateUrl(u, allowCleartext) && !u.equals(apkUrl) && !fallbacks.contains(u)) {
                         fallbacks.add(u);
                     }
                 }
@@ -122,7 +130,7 @@ public final class AppUpdateManifest {
         }
 
         String releasePageUrl = optString(root, "releasePageUrl").trim();
-        if (!isValidHttpUrl(releasePageUrl)) {
+        if (!isValidUpdateUrl(releasePageUrl, allowCleartext)) {
             releasePageUrl = DEFAULT_RELEASE_PAGE;
         }
 
@@ -131,6 +139,9 @@ public final class AppUpdateManifest {
         }
 
         String sha256 = optString(root, "sha256").trim().toLowerCase(Locale.US);
+        if ((!apkUrl.isEmpty() || !fallbacks.isEmpty()) && sha256.isEmpty()) {
+            throw new ParseException("Direct apkUrl requires non-empty sha256 digest");
+        }
         if (!sha256.isEmpty() && !isValidSha256Hex(sha256)) {
             throw new ParseException("Invalid sha256 hex digest");
         }
@@ -166,16 +177,16 @@ public final class AppUpdateManifest {
     }
 
     public boolean hasDirectDownload() {
-        return !allDownloadUrls().isEmpty();
+        return !allDownloadUrls().isEmpty() && isValidSha256Hex(sha256);
     }
 
     public List<String> allDownloadUrls() {
         List<String> out = new ArrayList<>();
-        if (isValidHttpUrl(apkUrl)) {
+        if (!apkUrl.isEmpty()) {
             out.add(apkUrl);
         }
         for (String u : fallbackUrls) {
-            if (isValidHttpUrl(u) && !out.contains(u)) {
+            if (!u.isEmpty() && !out.contains(u)) {
                 out.add(u);
             }
         }
@@ -189,10 +200,17 @@ public final class AppUpdateManifest {
         return !changelogZh.isEmpty() ? changelogZh : changelogEn;
     }
 
-    public static boolean isValidHttpUrl(String url) {
+    public static boolean isValidHttpsUrl(String url) {
         if (url == null) return false;
         String trimmed = url.trim().toLowerCase(Locale.US);
-        return trimmed.startsWith("https://") || trimmed.startsWith("http://");
+        return trimmed.startsWith("https://") && trimmed.length() > "https://".length();
+    }
+
+    public static boolean isValidUpdateUrl(String url, boolean allowCleartext) {
+        if (isValidHttpsUrl(url)) return true;
+        if (!allowCleartext || url == null) return false;
+        String trimmed = url.trim().toLowerCase(Locale.US);
+        return trimmed.startsWith("http://") && trimmed.length() > "http://".length();
     }
 
     public static boolean isValidSha256Hex(String hex) {

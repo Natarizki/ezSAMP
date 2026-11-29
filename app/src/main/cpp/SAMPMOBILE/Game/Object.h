@@ -169,6 +169,11 @@ public:
 	bool m_bNoCameraCollision;
 	bool m_bDiagLogged;
 
+	const RwObject* m_pCachedBoundRwObj = nullptr;
+	const void* m_pCachedBoundColModel = nullptr;
+	float m_fCachedBoundRadius = -1.0f;
+	sa::CVector m_vecCachedBoundCenter{0.0f, 0.0f, 0.0f};
+
 	uint8_t m_byteMoving;
 
 private:

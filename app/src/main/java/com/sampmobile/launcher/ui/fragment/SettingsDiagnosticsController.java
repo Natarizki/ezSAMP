@@ -38,6 +38,9 @@ import java.util.Set;
  * Manages the Diagnostics & Crash Feedback tab inside {@link SettingsPageFragment}.
  */
 final class SettingsDiagnosticsController {
+    private static final int MAX_DIAGNOSTIC_LOGS = 15;
+    private static final int MAX_CRASH_LOGS = 5;
+
     private final SettingsPageFragment host;
     private TextView tvStatusTitle;
     private TextView tvStatusDesc;
@@ -51,6 +54,57 @@ final class SettingsDiagnosticsController {
         tvStatusDesc = root.findViewById(R.id.tv_diag_status_desc);
     }
 
+    private static File[] pruneAndListDiagnosticLogs(File logcatDir) {
+        if (logcatDir == null || !logcatDir.exists()) {
+            return new File[0];
+        }
+        File tempShare = new File(logcatDir, "SAMP_Feedback_Report.log");
+        if (tempShare.exists()) {
+            tempShare.delete();
+        }
+        File[] all = logcatDir.listFiles((d, n) -> n.endsWith(".log") && !"SAMP_Feedback_Report.log".equals(n));
+        if (all == null || all.length == 0) {
+            return new File[0];
+        }
+        Arrays.sort(all, (a, b) -> {
+            int cmp = Long.compare(b.lastModified(), a.lastModified());
+            return cmp != 0 ? cmp : b.getName().compareTo(a.getName());
+        });
+        if (all.length <= MAX_DIAGNOSTIC_LOGS) {
+            return all;
+        }
+        List<File> crashes = new ArrayList<>();
+        List<File> others = new ArrayList<>();
+        for (File f : all) {
+            if (f.getName().startsWith("crash_")) {
+                crashes.add(f);
+            } else {
+                others.add(f);
+            }
+        }
+        List<File> kept = new ArrayList<>(MAX_DIAGNOSTIC_LOGS);
+        for (int i = 0; i < crashes.size(); i++) {
+            if (i < MAX_CRASH_LOGS) {
+                kept.add(crashes.get(i));
+            } else {
+                crashes.get(i).delete();
+            }
+        }
+        int maxOthers = Math.max(0, MAX_DIAGNOSTIC_LOGS - kept.size());
+        for (int i = 0; i < others.size(); i++) {
+            if (i < maxOthers) {
+                kept.add(others.get(i));
+            } else {
+                others.get(i).delete();
+            }
+        }
+        kept.sort((a, b) -> {
+            int cmp = Long.compare(b.lastModified(), a.lastModified());
+            return cmp != 0 ? cmp : b.getName().compareTo(a.getName());
+        });
+        return kept.toArray(new File[0]);
+    }
+
     void refresh() {
         Context ctx = host.getContext();
         if (ctx == null) return;
@@ -59,21 +113,16 @@ final class SettingsDiagnosticsController {
             File baseDir = appCtx.getExternalFilesDir(null);
             if (baseDir == null) return;
             File logcatDir = new File(baseDir, "logcat");
-            int logFileCount = 0;
+            File[] all = pruneAndListDiagnosticLogs(logcatDir);
+            int logFileCount = all.length;
             int crashHits = 0;
 
-            if (logcatDir.exists()) {
-                File[] all = logcatDir.listFiles((d, n) -> n.endsWith(".log"));
-                if (all != null) {
-                    logFileCount = all.length;
-                    Arrays.sort(all, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-                    for (int i = 0; i < Math.min(all.length, 3); i++) {
-                        crashHits += extractCrashAndErrorLines(all[i]).size();
-                    }
-                }
-                File[] crashFiles = logcatDir.listFiles((d, n) -> n.startsWith("crash_") && n.endsWith(".log"));
-                if (crashFiles != null && crashFiles.length > 0) {
-                    crashHits += crashFiles.length;
+            for (int i = 0; i < Math.min(all.length, 3); i++) {
+                crashHits += extractCrashAndErrorLines(all[i]).size();
+            }
+            for (File f : all) {
+                if (f.getName().startsWith("crash_")) {
+                    crashHits++;
                 }
             }
 
@@ -84,18 +133,18 @@ final class SettingsDiagnosticsController {
                 act.runOnUiThread(() -> {
                     if (!host.isAdded() || host.getView() == null) return;
                     if (hasCrash) {
-                        tvStatusTitle.setText(I18n.tr("运行诊断状态：检测到历史异常记录"));
+                        tvStatusTitle.setText(I18n.tr("运行诊断：检测到异常记录"));
                         tvStatusDesc.setText(String.format(Locale.US,
-                                I18n.tr("系统已在后台自动保存 %d 份运行诊断记录。如您刚遇到闪退或卡顿，可直接点击下方「一键复制故障反馈信息」发送给客服或开发者协助排查。"),
-                                finalLogCount));
+                                I18n.tr("已保留最近 %d/%d 份记录，点下方「复制故障报告」即可发送排查"),
+                                finalLogCount, MAX_DIAGNOSTIC_LOGS));
                     } else if (finalLogCount > 0) {
-                        tvStatusTitle.setText(I18n.tr("运行诊断状态：正常"));
+                        tvStatusTitle.setText(I18n.tr("运行诊断：正常"));
                         tvStatusDesc.setText(String.format(Locale.US,
-                                I18n.tr("客户端运行环境自检通过，当前已归档 %d 份运行记录，近期未发现崩溃异常。"),
-                                finalLogCount));
+                                I18n.tr("已保留最近 %d/%d 份运行记录，近期无崩溃异常"),
+                                finalLogCount, MAX_DIAGNOSTIC_LOGS));
                     } else {
-                        tvStatusTitle.setText(I18n.tr("运行诊断状态：就绪"));
-                        tvStatusDesc.setText(I18n.tr("当前尚无历史故障记录。进入游戏后系统将在后台自动守护并记录运行状态。"));
+                        tvStatusTitle.setText(I18n.tr("运行诊断：就绪"));
+                        tvStatusDesc.setText(I18n.tr("尚无历史记录（后台最多自动保留 15 份）"));
                     }
                 });
             }
@@ -183,6 +232,7 @@ final class SettingsDiagnosticsController {
     private String buildDiagnosticReportText(Context appCtx) {
         File baseDir = appCtx.getExternalFilesDir(null);
         File logcatDir = baseDir != null ? new File(baseDir, "logcat") : null;
+        pruneAndListDiagnosticLogs(logcatDir);
         StringBuilder sb = new StringBuilder();
         sb.append(I18n.tr("========== SA-MP Mobile 故障反馈诊断信息 ==========\n"));
         sb.append(buildDeviceSummaryLine(appCtx)).append("\n\n");

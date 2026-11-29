@@ -129,6 +129,7 @@ public:
 	static bool showNameTagStatus() { return m_shownametagstatus; }
 	static void setShowNameTagStatus(bool v) { m_shownametagstatus = v; }
 	static int themeHue() { return m_themehue; }
+	static int themeColor() { return m_themecolor; }
 
 private:
 	static bool m_initialized;
@@ -234,4 +235,5 @@ private:
 	static bool m_logurls;
 	static bool m_shownametagstatus;
 	static int m_themehue;
+	static int m_themecolor;
 };

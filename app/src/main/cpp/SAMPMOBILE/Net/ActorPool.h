@@ -37,17 +37,23 @@ public:
 
 	PLAYERID FindIDFromGtaPtr(sa::CPed* pPed)
 	{
-		if (!pPed) return INVALID_PLAYER_ID;
-		for (PLAYERID i = 0; i < MAX_ACTORS; i++) {
+		if (!pPed || m_iLargestActorId < 0) return INVALID_PLAYER_ID;
+		const int limit = m_iLargestActorId;
+		for (int i = 0; i <= limit && i < MAX_ACTORS; i++) {
 			if (m_bActorSlotState[i] && m_pGtaPed[i] == pPed) {
-				return i;
+				return static_cast<PLAYERID>(i);
 			}
 		}
 
 		return INVALID_PLAYER_ID;
 	}
 
+	int GetLargestActorId() const { return m_iLargestActorId; }
+
 private:
+	void UpdateLargestActorId();
+
+	int m_iLargestActorId = -1;
 	CActor* m_pActors[MAX_ACTORS];
 	bool m_bActorSlotState[MAX_ACTORS];
 	sa::CPed* m_pGtaPed[MAX_ACTORS];

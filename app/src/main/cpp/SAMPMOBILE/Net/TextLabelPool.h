@@ -46,4 +46,5 @@ private:
 	bool m_bSlotUsed[MAX_TEXT_LABELS];
 	uint32_t m_dwLastLosTick[MAX_TEXT_LABELS];
 	bool m_bLastLosVisible[MAX_TEXT_LABELS];
+	int m_iLargestLabelId = -1;
 };

@@ -141,7 +141,7 @@ final class SettingsGameDataController {
     void updateFilterUI() {
         if (btnFilterAll == null || btnFilterIssues == null || !host.isAdded()) return;
         int accentColor = LauncherThemeManager.getAccentColor(host.requireContext());
-        int colorOnAccent = host.requireContext().getResources().getColor(R.color.launcher_on_accent);
+        int colorOnAccent = LauncherThemeManager.getOnAccentColor(accentColor);
         int colorText = host.requireContext().getResources().getColor(R.color.launcher_text);
 
         boolean all = !filterIssuesOnly;
@@ -165,7 +165,7 @@ final class SettingsGameDataController {
             int accentColor = LauncherThemeManager.getAccentColor(host.requireContext());
             btnDownload.setBackgroundResource(R.drawable.launcher_btn_primary);
             btnDownload.setBackgroundTintList(ColorStateList.valueOf(accentColor));
-            btnDownload.setTextColor(host.requireContext().getResources().getColor(R.color.launcher_on_accent));
+            btnDownload.setTextColor(LauncherThemeManager.getOnAccentColor(accentColor));
             btnDownload.setText(I18n.tr("启动器下载"));
         }
     }

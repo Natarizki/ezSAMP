@@ -80,9 +80,31 @@ public class AppUpdateManifestTest {
 
         try {
             AppUpdateManifest.parse("{\"schema\":1,\"versionCode\":10010,\"versionName\":\"1.0\",\"apkUrl\":\"file:///sdcard/evil.apk\"}");
-            fail("Expected ParseException for non-http apkUrl");
+            fail("Expected ParseException for non-https apkUrl");
         } catch (AppUpdateManifest.ParseException expected) {
             assertTrue(expected.getMessage().contains("apkUrl"));
         }
+
+        try {
+            AppUpdateManifest.parse("{\"schema\":1,\"versionCode\":10010,\"versionName\":\"1.0\",\"apkUrl\":\"http://dl.open-mp.cn/evil.apk\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}");
+            fail("Expected ParseException for cleartext http apkUrl in production");
+        } catch (AppUpdateManifest.ParseException expected) {
+            assertTrue(expected.getMessage().contains("apkUrl"));
+        }
+
+        try {
+            AppUpdateManifest.parse("{\"schema\":1,\"versionCode\":10010,\"versionName\":\"1.0\",\"apkUrl\":\"https://dl.open-mp.cn/samp.apk\"}");
+            fail("Expected ParseException when direct apkUrl omits sha256");
+        } catch (AppUpdateManifest.ParseException expected) {
+            assertTrue(expected.getMessage().contains("sha256"));
+        }
+    }
+
+    @Test
+    public void allowsBrowserOnlyReleaseNoticeWithoutDirectApk() throws Exception {
+        AppUpdateManifest notice = AppUpdateManifest.parse(
+                "{\"schema\":1,\"versionCode\":10015,\"versionName\":\"1.0.2\",\"releasePageUrl\":\"https://open-mp.cn/download\"}");
+        assertFalse(notice.hasDirectDownload());
+        assertEquals("https://open-mp.cn/download", notice.releasePageUrl);
     }
 }

@@ -126,6 +126,7 @@ struct DownloadListItem {
 	FileType type = FileType::None;
 	uint32_t crc = 0;
 	ResourceState state = ResourceState::Missing;
+	uint8_t retryCount = 0;
 	uint64_t downloadedBytes = 0;
 	uint64_t totalBytes = 0;
 	std::string error;

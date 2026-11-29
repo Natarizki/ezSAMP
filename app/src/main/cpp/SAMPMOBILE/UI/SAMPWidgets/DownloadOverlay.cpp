@@ -134,15 +134,31 @@ void DrawDownloadOverlay(ImGuiRenderer* renderer, float displayW, float displayH
 		char progStr[64];
 		ImColor progCol(230, 236, 244, 255);
 		if (item.state == ResourceState::UrlRequested || item.state == ResourceState::Missing) {
-			std::snprintf(progStr, sizeof(progStr), "0%%");
-			progCol = ImColor(195, 204, 218, 255);
-		} else if (item.state == ResourceState::Downloading) {
-			double pct = 0.0;
-			if (item.totalBytes > 0) {
-				pct = std::clamp(static_cast<double>(item.downloadedBytes) * 100.0 / static_cast<double>(item.totalBytes), 0.0, 100.0);
+			if (item.retryCount > 0) {
+				std::snprintf(progStr, sizeof(progStr),
+					L10N("Retry %u/%u (Timeout)", "连接超时 重试 %u/%u"),
+					static_cast<unsigned>(item.retryCount),
+					static_cast<unsigned>(kMaxDownloadRetries));
+				progCol = ImColor(235, 182, 96, 255);
+			} else {
+				std::snprintf(progStr, sizeof(progStr), "0%%");
+				progCol = ImColor(195, 204, 218, 255);
 			}
-			std::snprintf(progStr, sizeof(progStr), "%.0f%%", pct);
-			progCol = ImColor(242, 246, 255, 255);
+		} else if (item.state == ResourceState::Downloading) {
+			if (item.downloadedBytes == 0 && item.retryCount > 0) {
+				std::snprintf(progStr, sizeof(progStr),
+					L10N("Retry %u/%u...", "重试连接 %u/%u..."),
+					static_cast<unsigned>(item.retryCount),
+					static_cast<unsigned>(kMaxDownloadRetries));
+				progCol = ImColor(235, 182, 96, 255);
+			} else {
+				double pct = 0.0;
+				if (item.totalBytes > 0) {
+					pct = std::clamp(static_cast<double>(item.downloadedBytes) * 100.0 / static_cast<double>(item.totalBytes), 0.0, 100.0);
+				}
+				std::snprintf(progStr, sizeof(progStr), "%.0f%%", pct);
+				progCol = ImColor(242, 246, 255, 255);
+			}
 		} else if (item.state == ResourceState::Cached) {
 			std::snprintf(progStr, sizeof(progStr), "100%%");
 			progCol = ImColor(119, 170, 119, 255); // classic SA-MP {77AA77}

@@ -8,6 +8,7 @@
 #include "../Game/Object.h"
 
 #include "../Game/OobCollision.h"
+#include "../Game/PerfDiag.h"
 #include "../Game/Util.h"
 #include "../Game/Artwork/ArtworkCore.h"
 #include "../Game/Artwork/ArtworkManager.h"
@@ -250,6 +251,7 @@ void CObjectPool::Process()
 		fElapsedTime = 0.25f;
 	}
 
+	const uint64_t tObjPool0 = perfdiag::nowNs();
 	const int largest = m_iLargestObjectId;
 	for (int i = 0; i <= largest && i < MAX_OBJECTS; i++) {
 		if (m_bObjectSlotState[i] && m_pObjects[i]) {
@@ -261,6 +263,7 @@ void CObjectPool::Process()
 	// CColStore streaming never matches them) — sector registration itself
 	// is fully handled by the hooked CPhysical::Add/RemoveAndAdd now
 	ProcessOobVehicleColPins();
+	perfdiag::g_counters.objPoolProcessNs += (perfdiag::nowNs() - tObjPool0);
 
 	m_dwLastTick = dwThisTick;
 }

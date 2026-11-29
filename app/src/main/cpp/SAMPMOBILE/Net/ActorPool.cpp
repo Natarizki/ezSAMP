@@ -15,6 +15,19 @@ CActorPool::CActorPool()
 		m_bActorSlotState[ActorID] = false;
 		m_pGtaPed[ActorID] = nullptr;
 	}
+	m_iLargestActorId = -1;
+}
+
+void CActorPool::UpdateLargestActorId()
+{
+	int largest = -1;
+	for (int i = MAX_ACTORS - 1; i >= 0; --i) {
+		if (m_bActorSlotState[i] && m_pActors[i]) {
+			largest = i;
+			break;
+		}
+	}
+	m_iLargestActorId = largest;
 }
 
 CActorPool::~CActorPool()
@@ -48,6 +61,9 @@ void CActorPool::New(NEW_ACTOR* pNewActor)
 	m_pActors[pNewActor->ActorID] = pActor;
 	m_pGtaPed[pNewActor->ActorID] = pActor->m_actor;
 	m_bActorSlotState[pNewActor->ActorID] = true;
+	if (static_cast<int>(pNewActor->ActorID) > m_iLargestActorId) {
+		m_iLargestActorId = static_cast<int>(pNewActor->ActorID);
+	}
 	pActor->SetHealth(pNewActor->fHealth);
 
 	if (pNewActor->bInvulnerable) {
@@ -66,5 +82,8 @@ void CActorPool::Delete(PLAYERID ActorID)
 		delete m_pActors[ActorID];
 		m_pActors[ActorID] = nullptr;
 		m_pGtaPed[ActorID] = nullptr;
+		if (static_cast<int>(ActorID) == m_iLargestActorId) {
+			UpdateLargestActorId();
+		}
 	}
 }

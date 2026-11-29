@@ -877,6 +877,30 @@ final class I18nZhEn {
         EN.put(".rar 解压数据校验失败", ".rar extraction checksum failed");
         EN.put("未识别的压缩包文件头", "Unrecognized archive header");
         EN.put("无效的压缩包路径或缓存目录", "Invalid archive path or cache directory");
+        EN.put("检查中...", "Checking...");
+        EN.put("运行诊断：检测到异常记录", "Diagnostics: Crash Records Found");
+        EN.put("已保留最近 %d/%d 份记录，点下方「复制故障报告」即可发送排查", "Kept %d/%d recent logs; tap \"Copy Report\" below to share diagnostics");
+        EN.put("运行诊断：正常", "Diagnostics: Normal");
+        EN.put("已保留最近 %d/%d 份运行记录，近期无崩溃异常", "Kept %d/%d recent session logs; no recent crashes");
+        EN.put("运行诊断：就绪", "Diagnostics: Ready");
+        EN.put("尚无历史记录（后台最多自动保留 15 份）", "No logs yet (up to 15 recent logs are kept automatically)");
+        EN.put("• 模组开关：在启动器左侧「模组」页统一启用或停用 Modloader、CLEO、MonetLoader 与 AML 插件。\n", "• Mod Toggles: Enable or disable Modloader, CLEO, MonetLoader, and AML plugins in the \"Mods\" tab.\n");
+        EN.put("• 模型与贴图：将含 .dff / .txd / 音效的文件夹放入 modloader/ 目录即可免改包生效。\n", "• Models & Textures: Place folders with .dff / .txd / audio into modloader/ without modifying base archives.\n");
+        EN.put("• Lua 脚本：将 .lua 放入 monetloader/ 目录并在「模组」页开启脚本加载器。\n", "• Lua Scripts: Place .lua files in monetloader/ and enable MonetLoader in the \"Mods\" tab.\n");
+        EN.put("• 闪退排查：优先关闭最近新增模组，或点击上方「复制故障报告」发送排查。", "• Crash Triage: Disable recently added mods first, or tap \"Copy Report\" above to share diagnostics.");
+        EN.put("• 自定义按键与摇杆：进入游戏后点顶部工具栏「HUD」（或输入 /hudedit）自由拖拽缩放按键、摇杆区与组合键。\n", "• Touch HUD & Joystick: Tap \"HUD\" on the top toolbar in-game (or /hudedit) to drag/resize buttons, joystick zone, and combos.\n");
+        EN.put("• 中文乱码：在「联机常规」中将文字编码切换为 GBK 或 UTF-8。\n", "• Garbled Text: Switch server encoding between GBK and UTF-8 under \"General\".\n");
+        EN.put("• 纯净截图：在「截图相册」设为「仅游戏画面」，或局内输入 /ss game。", "• Clean Screenshot: Choose \"Clean Game View\" under \"Screenshots\", or type /ss game in chat.");
+        EN.put("/hudedit        打开触控按键与摇杆实时编辑器\n", "/hudedit        Open live touch HUD & joystick editor\n");
+        EN.put("/freecam        开关自由镜头（视角不自动回正）\n", "/freecam        Toggle free camera (no auto-center)\n");
+        EN.put("/ss [game]      保存截图（加 game 隐藏全部界面）\n", "/ss [game]      Save screenshot (add 'game' to hide UI)\n");
+        EN.put("/pagesize 5-20  修改聊天显示行数\n", "/pagesize 5-20  Change visible chat lines\n");
+        EN.put("/timestamp      开关聊天时间前缀\n", "/timestamp      Toggle chat timestamps\n");
+        EN.put("/clearmychat    清空当前聊天记录\n", "/clearmychat    Clear chat window\n");
+        EN.put("/dl  /dw        开关载具调试信息 / 击杀通报\n", "/dl  /dw        Toggle vehicle debug labels / kill feed\n");
+        EN.put("/save [备注]    记录当前坐标到 savedpositions.txt\n", "/save [note]    Save coordinates to savedpositions.txt\n");
+        EN.put("/q 或 /quit     断开连接并退出游戏", "/q or /quit     Disconnect and quit game");
+        EN.put("支持 SA-MP 0.3.7 / 0.3.DL 与 open.mp 联机协议 · 基于 Alyn SA-MP Mobile 二次开发，致谢 AML / MonetLoader / CLEO 等开源项目。", "Supports SA-MP 0.3.7 / 0.3.DL & open.mp · Built upon Alyn SA-MP Mobile with thanks to AML, MonetLoader, and CLEO.");
     }
 
     private I18nZhEn() {}

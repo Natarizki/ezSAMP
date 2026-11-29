@@ -59,6 +59,7 @@ public final class AppUpdateManager {
 
     private static final AtomicBoolean sSilentCheckedThisProcess = new AtomicBoolean(false);
     private static final AtomicBoolean sCheckRunning = new AtomicBoolean(false);
+    private static final AtomicBoolean sDownloadRunning = new AtomicBoolean(false);
 
     private AppUpdateManager() {}
 
@@ -97,11 +98,12 @@ public final class AppUpdateManager {
             AppUpdateManifest manifest = null;
             String lastError = null;
             try {
-                List<String> urls = AppUpdateManifest.resolveManifestUrls(BuildConfig.APP_UPDATE_MANIFEST_URL);
+                List<String> urls = AppUpdateManifest.resolveManifestUrls(
+                        BuildConfig.APP_UPDATE_MANIFEST_URL, BuildConfig.DEBUG);
                 for (String url : urls) {
                     try {
                         String body = fetchManifestString(url);
-                        manifest = AppUpdateManifest.parse(body);
+                        manifest = AppUpdateManifest.parse(body, BuildConfig.DEBUG);
                         break;
                     } catch (Exception e) {
                         lastError = e.getMessage();
@@ -199,6 +201,15 @@ public final class AppUpdateManager {
 
     private static void startDownloadAndInstall(AppCompatActivity activity,
             AppUpdateManifest manifest, boolean mandatory) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (!AppUpdateManifest.isValidSha256Hex(manifest.sha256)) {
+            openInBrowser(activity, manifest.releasePageUrl);
+            return;
+        }
+        if (!sDownloadRunning.compareAndSet(false, true)) {
+            Toast.makeText(activity, I18n.tr("正在下载更新包，请稍候..."), Toast.LENGTH_SHORT).show();
+            return;
+        }
         final AtomicBoolean cancelled = new AtomicBoolean(false);
 
         int pad = dp(activity, 20);
@@ -250,65 +261,75 @@ public final class AppUpdateManager {
 
                 // Reuse already verified APK if user granted unknown-sources permission and returned.
                 boolean alreadyReady = finalFile.isFile() && finalFile.length() > 0
-                        && (manifest.sha256.isEmpty() || verifySha256(finalFile, manifest.sha256));
+                        && verifySha256(finalFile, manifest.sha256);
                 if (!alreadyReady) {
                     if (finalFile.exists()) {
                         //noinspection ResultOfMethodCallIgnored
                         finalFile.delete();
                     }
                     List<String> urls = manifest.allDownloadUrls();
-                    IOException lastIo = null;
-                    boolean downloaded = false;
-                    for (int i = 0; i < urls.size(); i++) {
-                        if (cancelled.get()) break;
-                        final String url = urls.get(i);
-                        final int mirrorIdx = i + 1;
-                        final int mirrorTotal = urls.size();
-                        activity.runOnUiThread(() -> {
-                            if (mirrorTotal > 1) {
-                                tvStatus.setText(String.format(Locale.US,
-                                        I18n.tr("正在下载更新包（节点 %d/%d）..."), mirrorIdx, mirrorTotal));
-                            } else {
-                                tvStatus.setText(I18n.tr("正在下载更新包..."));
+                    boolean verified = false;
+                    for (int resumeAttempt = 0; resumeAttempt < 2 && !verified && !cancelled.get(); resumeAttempt++) {
+                        boolean hadExistingPart = partFile.isFile() && partFile.length() > 0;
+                        IOException lastIo = null;
+                        boolean downloaded = false;
+                        for (int i = 0; i < urls.size(); i++) {
+                            if (cancelled.get()) break;
+                            final String url = urls.get(i);
+                            final int mirrorIdx = i + 1;
+                            final int mirrorTotal = urls.size();
+                            activity.runOnUiThread(() -> {
+                                if (activity.isFinishing() || activity.isDestroyed()) return;
+                                if (mirrorTotal > 1) {
+                                    tvStatus.setText(String.format(Locale.US,
+                                            I18n.tr("正在下载更新包（节点 %d/%d）..."), mirrorIdx, mirrorTotal));
+                                } else {
+                                    tvStatus.setText(I18n.tr("正在下载更新包..."));
+                                }
+                            });
+                            try {
+                                downloadToPart(url, partFile, manifest.sizeBytes, cancelled, (done, total) ->
+                                        activity.runOnUiThread(() -> {
+                                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                                            if (total > 0) {
+                                                progressBar.setIndeterminate(false);
+                                                int permille = (int) Math.min(1000L, (done * 1000L) / total);
+                                                progressBar.setProgress(permille);
+                                                tvBytes.setText(String.format(Locale.US, "%s / %s (%.1f%%)",
+                                                        formatBytes(done), formatBytes(total), (done * 100.0) / total));
+                                            } else {
+                                                progressBar.setIndeterminate(true);
+                                                tvBytes.setText(formatBytes(done));
+                                            }
+                                        }));
+                                downloaded = !cancelled.get();
+                                if (downloaded) break;
+                            } catch (IOException e) {
+                                lastIo = e;
+                                Log.w(TAG, "Download mirror failed (" + url + "): " + e.getMessage());
                             }
-                        });
-                        try {
-                            downloadToPart(url, partFile, manifest.sizeBytes, cancelled, (done, total) ->
-                                    activity.runOnUiThread(() -> {
-                                        if (total > 0) {
-                                            progressBar.setIndeterminate(false);
-                                            int permille = (int) Math.min(1000L, (done * 1000L) / total);
-                                            progressBar.setProgress(permille);
-                                            tvBytes.setText(String.format(Locale.US, "%s / %s (%.1f%%)",
-                                                    formatBytes(done), formatBytes(total), (done * 100.0) / total));
-                                        } else {
-                                            progressBar.setIndeterminate(true);
-                                            tvBytes.setText(formatBytes(done));
-                                        }
-                                    }));
-                            downloaded = !cancelled.get();
-                            if (downloaded) break;
-                        } catch (IOException e) {
-                            lastIo = e;
-                            Log.w(TAG, "Download mirror failed (" + url + "): " + e.getMessage());
                         }
-                    }
-                    if (cancelled.get()) {
-                        return;
-                    }
-                    if (!downloaded) {
-                        throw lastIo != null ? lastIo : new IOException(I18n.tr("下载失败"));
-                    }
+                        if (cancelled.get()) {
+                            return;
+                        }
+                        if (!downloaded) {
+                            throw lastIo != null ? lastIo : new IOException(I18n.tr("下载失败"));
+                        }
 
-                    if (!manifest.sha256.isEmpty()) {
                         activity.runOnUiThread(() -> {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
                             tvStatus.setText(I18n.tr("正在校验安装包完整性 (SHA-256)..."));
                             progressBar.setIndeterminate(true);
                         });
-                        if (!verifySha256(partFile, manifest.sha256)) {
+                        if (verifySha256(partFile, manifest.sha256)) {
+                            verified = true;
+                        } else {
                             //noinspection ResultOfMethodCallIgnored
                             partFile.delete();
-                            throw new IOException(I18n.tr("安装包 SHA-256 校验不通过，已自动删除残包，请重试"));
+                            if (!hadExistingPart || resumeAttempt == 1) {
+                                throw new IOException(I18n.tr("安装包 SHA-256 校验不通过，已自动删除残包，请重试"));
+                            }
+                            Log.w(TAG, "Stale .part SHA-256 mismatch; retrying clean full download once");
                         }
                     }
 
@@ -320,15 +341,23 @@ public final class AppUpdateManager {
             } catch (Exception e) {
                 error = e.getMessage() != null ? e.getMessage() : e.toString();
                 Log.e(TAG, "APK update failed", e);
+            } finally {
+                sDownloadRunning.set(false);
             }
 
             final File readyApk = targetApk;
             final String errStr = error;
             activity.runOnUiThread(() -> {
-                if (progressDialog.isShowing()) {
-                    progressDialog.dismiss();
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
                 }
-                if (cancelled.get() || activity.isFinishing() || activity.isDestroyed()) {
+                if (progressDialog.isShowing()) {
+                    try {
+                        progressDialog.dismiss();
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+                if (cancelled.get()) {
                     return;
                 }
                 if (readyApk == null) {
@@ -404,7 +433,7 @@ public final class AppUpdateManager {
     }
 
     private static void openInBrowser(Context ctx, String url) {
-        if (!AppUpdateManifest.isValidHttpUrl(url)) return;
+        if (!AppUpdateManifest.isValidUpdateUrl(url, BuildConfig.DEBUG)) return;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -512,6 +541,9 @@ public final class AppUpdateManager {
 
     private static HttpURLConnection openWithRedirects(String initialUrl, int connectMs,
             int readMs, long rangeStart) throws IOException {
+        if (!AppUpdateManifest.isValidUpdateUrl(initialUrl, BuildConfig.DEBUG)) {
+            throw new IOException("Blocked insecure update URL");
+        }
         String current = initialUrl;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
@@ -534,8 +566,8 @@ public final class AppUpdateManager {
                     throw new IOException("Redirect without Location header");
                 }
                 current = new URL(new URL(current), location).toString();
-                if (!AppUpdateManifest.isValidHttpUrl(current)) {
-                    throw new IOException("Blocked non-HTTP redirect");
+                if (!AppUpdateManifest.isValidUpdateUrl(current, BuildConfig.DEBUG)) {
+                    throw new IOException("Blocked non-HTTPS redirect downgrade");
                 }
                 continue;
             }

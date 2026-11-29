@@ -112,24 +112,32 @@ inline float wrapAngleRad(float rad)
 
 // Maps continuous analog stick coordinates [-128 .. +128] to PC SA-MP discrete
 // directional values {-128, 0, +128} (KEY_LEFT/KEY_RIGHT and KEY_UP/KEY_DOWN).
-// Uses 8-way 45-degree directional sectors (sin(22.5 deg) = 0.38268343f) once radial
-// magnitude reaches >= 32 (~25% deflection), so cardinal pushes never leak cross-axis
-// noise and 45-degree diagonal pushes emit (-128/+128, -128/+128) just like PC WASD.
+// Does NOT affect local character movement or vehicle steering (which consume raw
+// continuous moveLR/moveUD/vehSteerLR/vehSteerUD directly).
+// Requires >= 36% deflection (46/128), and for horizontal KEY_LEFT/KEY_RIGHT requires
+// BOTH >= 36% horizontal axis travel AND >= 35 deg off the vertical UP/DOWN axis
+// (sin(35 deg) = 0.57357644f), preventing natural 15-30 deg thumb rotation while
+// moving forward from falsely triggering server-side left/right directional keys
+// while preserving 45-degree diagonal (W+A / W+D) and cardinal left/right inputs.
 inline void quantizeJoystickToPcSamp(int16_t rawLR, int16_t rawUD, int16_t& outSyncLR, int16_t& outSyncUD)
 {
 	const float fx = static_cast<float>(rawLR);
 	const float fy = static_cast<float>(rawUD);
 	const float mag = std::hypot(fx, fy);
-	if (mag < 32.0f) {
+	constexpr float kMinDeflection = 46.0f; // ~36% of 128 (> 35%)
+	if (mag < kMinDeflection) {
 		outSyncLR = 0;
 		outSyncUD = 0;
 		return;
 	}
-	constexpr float kSectorSin = 0.38268343f; // sin(22.5 deg)
+	constexpr float kLRSectorSin = 0.57357644f; // sin(35.0 deg): >= 35 deg off vertical UP/DOWN
+	constexpr float kUDSectorSin = 0.38268343f; // sin(22.5 deg)
 	const float ux = fx / mag;
 	const float uy = fy / mag;
-	outSyncLR = (ux <= -kSectorSin) ? -128 : ((ux >= kSectorSin) ? 128 : 0);
-	outSyncUD = (uy <= -kSectorSin) ? -128 : ((uy >= kSectorSin) ? 128 : 0);
+	outSyncLR = (std::fabs(fx) >= kMinDeflection)
+		? ((ux <= -kLRSectorSin) ? -128 : ((ux >= kLRSectorSin) ? 128 : 0))
+		: 0;
+	outSyncUD = (uy <= -kUDSectorSin) ? -128 : ((uy >= kUDSectorSin) ? 128 : 0);
 }
 
 // Pure C++ multi-touch input engine for SAMP-Mobile Full Custom Touch HUD.

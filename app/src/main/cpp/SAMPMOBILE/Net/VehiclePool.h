@@ -97,10 +97,10 @@ public:
 			return it->second;
 		}
 
-		for (int i = 0; i < MAX_VEHICLES; i++) {
+		for (int i = 0; i <= m_iLastVehicleID && i < MAX_VEHICLES; i++) {
 			if (m_bVehicleSlotState[i] && m_pGTAVehicles[i] == pGtaVehicle) {
 				m_mapGtaToId[pGtaVehicle] = (VEHICLEID) i;
-				return i;
+				return (VEHICLEID) i;
 			}
 		}
 

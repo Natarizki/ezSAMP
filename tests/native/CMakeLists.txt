@@ -32,6 +32,7 @@ function(add_native_test name src)
 endfunction()
 
 # ---- Core pure logic tests (no engine dependency) ----
+add_native_test(col_face_group_bvh core/test_col_face_group_bvh.cpp)
 add_native_test(input_arbiter      core/test_input_arbiter.cpp)
 add_native_test(object_editor_core core/test_object_editor_core.cpp)
 add_native_test(settings_contract  core/test_settings_contract.cpp)

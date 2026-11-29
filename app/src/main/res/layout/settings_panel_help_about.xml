@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/panel_help_about"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -16,7 +14,7 @@
         android:orientation="vertical"
         android:padding="@dimen/_12sdp">
 
-        <!-- 卡片 1：模组安装与使用帮助 -->
+        <!-- 卡片 1：关于客户端与检查更新 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -27,97 +25,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/ui_settings_panel_help_about_001"
-                android:textColor="@color/launcher_accent"
-                android:textSize="@dimen/_9ssp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_help_mods_body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_6sdp"
-                android:lineSpacingExtra="4dp"
-                android:textColor="@color/launcher_text"
-                android:textSize="@dimen/_8ssp" />
-        </LinearLayout>
-
-        <!-- 卡片 2：游戏操作与联机常见问题 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/_10sdp"
-            android:background="@drawable/launcher_card"
-            android:orientation="vertical"
-            android:padding="@dimen/_12sdp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/ui_settings_panel_help_about_002"
-                android:textColor="@color/launcher_accent"
-                android:textSize="@dimen/_9ssp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_help_faq_body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_6sdp"
-                android:lineSpacingExtra="4dp"
-                android:textColor="@color/launcher_text"
-                android:textSize="@dimen/_8ssp" />
-        </LinearLayout>
-
-        <!-- 卡片 3：游戏内常用聊天指令 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/_10sdp"
-            android:background="@drawable/launcher_card"
-            android:orientation="vertical"
-            android:padding="@dimen/_12sdp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/ui_settings_panel_help_about_003"
-                android:textColor="@color/launcher_accent"
-                android:textSize="@dimen/_9ssp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_2sdp"
-                android:text="@string/ui_settings_panel_help_about_004"
-                android:textColor="@color/launcher_text_dim"
-                android:textSize="@dimen/_7ssp" />
-
-            <TextView
-                android:id="@+id/tv_help_commands"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_6sdp"
-                android:background="@color/launcher_bg"
-                android:lineSpacingExtra="4dp"
-                android:padding="@dimen/_10sdp"
-                android:textColor="@color/launcher_text"
-                android:textSize="@dimen/_8ssp" />
-        </LinearLayout>
-
-        <!-- 卡片 4：关于客户端 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/_10sdp"
-            android:background="@drawable/launcher_card"
-            android:orientation="vertical"
-            android:padding="@dimen/_12sdp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:tag="theme_accent_text"
                 android:text="@string/ui_settings_panel_help_about_005"
                 android:textColor="@color/launcher_accent"
                 android:textSize="@dimen/_9ssp"
@@ -142,13 +50,14 @@
                 <TextView
                     android:id="@+id/btn_check_update"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/_24sdp"
+                    android:layout_height="@dimen/_26sdp"
                     android:layout_marginStart="@dimen/_8sdp"
-                    android:background="@drawable/launcher_btn_outline"
+                    android:background="@drawable/launcher_btn_primary"
                     android:gravity="center"
-                    android:paddingHorizontal="@dimen/_10sdp"
-                    android:text="检查更新"
-                    android:textColor="@color/launcher_text"
+                    android:paddingHorizontal="@dimen/_12sdp"
+                    android:tag="theme_accent_bg"
+                    android:text="@string/settings_update_btn"
+                    android:textColor="@color/launcher_on_accent"
                     android:textSize="@dimen/_8ssp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -158,8 +67,196 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/_4sdp"
-                android:lineSpacingExtra="4dp"
+                android:lineSpacingExtra="3dp"
                 android:textColor="@color/launcher_text_dim"
+                android:textSize="@dimen/_8ssp" />
+        </LinearLayout>
+
+        <!-- 卡片 2：运行诊断与日志反馈 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_10sdp"
+            android:background="@drawable/launcher_card"
+            android:orientation="vertical"
+            android:padding="@dimen/_12sdp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_diag_status_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:tag="theme_accent_text"
+                        android:text="@string/ui_settings_panel_logs_001"
+                        android:textColor="@color/launcher_accent"
+                        android:textSize="@dimen/_9ssp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_diag_status_desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/_2sdp"
+                        android:text="@string/ui_settings_panel_logs_002"
+                        android:textColor="@color/launcher_text_dim"
+                        android:textSize="@dimen/_8ssp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btn_log_refresh"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/_26sdp"
+                    android:background="@drawable/launcher_btn_outline"
+                    android:gravity="center"
+                    android:paddingHorizontal="@dimen/_10sdp"
+                    android:tag="theme_accent_text"
+                    android:text="@string/ui_settings_panel_logs_003"
+                    android:textColor="@color/launcher_accent"
+                    android:textSize="@dimen/_8ssp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/_10sdp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_log_copy_report"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/_28sdp"
+                    android:layout_marginEnd="@dimen/_6sdp"
+                    android:layout_weight="1.2"
+                    android:background="@drawable/launcher_btn_primary"
+                    android:gravity="center"
+                    android:tag="theme_accent_bg"
+                    android:text="@string/ui_settings_panel_logs_006"
+                    android:textColor="@color/launcher_on_accent"
+                    android:textSize="@dimen/_8ssp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_log_share"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/_28sdp"
+                    android:layout_marginEnd="@dimen/_6sdp"
+                    android:layout_weight="1"
+                    android:background="@drawable/launcher_btn_outline"
+                    android:gravity="center"
+                    android:text="@string/ui_settings_panel_logs_007"
+                    android:textColor="@color/launcher_text"
+                    android:textSize="@dimen/_8ssp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_log_clear"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/_28sdp"
+                    android:layout_weight="0.8"
+                    android:background="@drawable/launcher_btn_danger"
+                    android:gravity="center"
+                    android:text="@string/ui_settings_panel_logs_008"
+                    android:textColor="@color/launcher_danger"
+                    android:textSize="@dimen/_8ssp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 卡片 3：常用指令 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_10sdp"
+            android:background="@drawable/launcher_card"
+            android:orientation="vertical"
+            android:padding="@dimen/_12sdp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:tag="theme_accent_text"
+                android:text="@string/ui_settings_panel_help_about_003"
+                android:textColor="@color/launcher_accent"
+                android:textSize="@dimen/_9ssp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_help_commands"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/_6sdp"
+                android:background="@color/launcher_bg"
+                android:lineSpacingExtra="3dp"
+                android:padding="@dimen/_9sdp"
+                android:textColor="@color/launcher_text"
+                android:textSize="@dimen/_8ssp" />
+        </LinearLayout>
+
+        <!-- 卡片 4：常见问题 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_10sdp"
+            android:background="@drawable/launcher_card"
+            android:orientation="vertical"
+            android:padding="@dimen/_12sdp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:tag="theme_accent_text"
+                android:text="@string/ui_settings_panel_help_about_002"
+                android:textColor="@color/launcher_accent"
+                android:textSize="@dimen/_9ssp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_help_faq_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/_5sdp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/launcher_text"
+                android:textSize="@dimen/_8ssp" />
+        </LinearLayout>
+
+        <!-- 卡片 5：模组使用说明 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_10sdp"
+            android:background="@drawable/launcher_card"
+            android:orientation="vertical"
+            android:padding="@dimen/_12sdp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:tag="theme_accent_text"
+                android:text="@string/ui_settings_panel_help_about_001"
+                android:textColor="@color/launcher_accent"
+                android:textSize="@dimen/_9ssp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_help_mods_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/_5sdp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/launcher_text"
                 android:textSize="@dimen/_8ssp" />
         </LinearLayout>
 

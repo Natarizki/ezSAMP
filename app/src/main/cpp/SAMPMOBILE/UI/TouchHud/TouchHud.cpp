@@ -909,8 +909,8 @@ void stepGameFrame()
 	g_touchCombat.stickUD = g_touchCombat.stickTouched ? g_frame.moveUD : 0;
 
 	if (pLocal && bOnFoot && pLocal->IsDancing() && g_touchCombat.stickTouched) {
-		g_touchCombat.stickLR = (g_touchCombat.stickLR < -32) ? -128 : (g_touchCombat.stickLR > 32 ? 128 : 0);
-		g_touchCombat.stickUD = (g_touchCombat.stickUD < -32) ? -128 : (g_touchCombat.stickUD > 32 ? 128 : 0);
+		g_touchCombat.stickLR = g_frame.syncLR;
+		g_touchCombat.stickUD = g_frame.syncUD;
 	}
 
 	// Fire edge + hold + Stuff item use

@@ -133,6 +133,7 @@ bool Settings::m_audiomsg = true;    // /audiomsg
 bool Settings::m_logurls = false;    // /logurls
 bool Settings::m_shownametagstatus = true; // /nametagstatus
 int Settings::m_themehue = 38;       // Launcher theme accent hue (0..360, default 38 = GTA Gold)
+int Settings::m_themecolor = -1;     // Full 24-bit RGB accent (0xRRGGBB, -1 = fallback to m_themehue)
 
 char* Settings::ip()
 {
@@ -337,6 +338,7 @@ void Settings::initialize()
 	m_chatshadow = readBoolOpt("chat_shadow", true);
 	m_screenshotmode = readEnumOpt("screenshot_mode", settings_contract::parseScreenshotMode, settings_contract::parseScreenshotModeLegacyInt, 0);
 	m_themehue = readIntOpt("launcher_theme_hue", 38, 0, 360);
+	m_themecolor = readIntOpt("launcher_theme_color", -1, -1, 0xFFFFFF);
 
 	ClientSubsystems::onSettingsLoaded();
 

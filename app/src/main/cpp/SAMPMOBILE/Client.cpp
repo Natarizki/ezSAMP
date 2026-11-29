@@ -6,6 +6,7 @@
 #include <thread>
 #include <vector>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -351,24 +352,57 @@ void Client::initialize(const std::string& gameDir, bool offlineMode)
 			close(mfd);
 		}
 
-		// Prune old crash report files, keeping the newest few (they are tiny
-		// but unbounded accumulation would eventually spam the logcat dir).
+		// Cap diagnostic records in logcat/ to <= 15 .log files total (preserving
+		// up to 5 newest crash_* files so crashes are never evicted by normal boots).
 		const std::string logcatDir = gameDir + "logcat";
 		DIR* dir = opendir(logcatDir.c_str());
 		if (dir) {
-			std::vector<std::string> crashFiles;
+			struct LogEntry {
+				std::string name;
+				time_t mtime;
+				bool isCrash;
+			};
+			std::vector<LogEntry> crashFiles;
+			std::vector<LogEntry> otherLogs;
 			struct dirent* ent;
 			while ((ent = readdir(dir)) != nullptr) {
-				if (strncmp(ent->d_name, "crash_", 6) == 0) {
-					crashFiles.emplace_back(ent->d_name);
+				const char* dname = ent->d_name;
+				const size_t len = strlen(dname);
+				if (len <= 4 || strcmp(dname + len - 4, ".log") != 0) {
+					continue;
+				}
+				if (strcmp(dname, "SAMP_Feedback_Report.log") == 0) {
+					unlink((logcatDir + "/" + dname).c_str());
+					continue;
+				}
+				struct stat st{};
+				const std::string full = logcatDir + "/" + dname;
+				const time_t mt = (stat(full.c_str(), &st) == 0) ? st.st_mtime : 0;
+				const bool isCrash = (strncmp(dname, "crash_", 6) == 0);
+				if (isCrash) {
+					crashFiles.push_back({dname, mt, true});
+				} else {
+					otherLogs.push_back({dname, mt, false});
 				}
 			}
 			closedir(dir);
-			if (crashFiles.size() > 5) {
-				std::sort(crashFiles.begin(), crashFiles.end(), std::greater<>());
-				for (size_t i = 5; i < crashFiles.size(); ++i) {
-					unlink((logcatDir + "/" + crashFiles[i]).c_str());
-				}
+
+			auto byNewest = [](const LogEntry& a, const LogEntry& b) {
+				if (a.mtime != b.mtime) return a.mtime > b.mtime;
+				return a.name > b.name;
+			};
+			std::sort(crashFiles.begin(), crashFiles.end(), byNewest);
+			std::sort(otherLogs.begin(), otherLogs.end(), byNewest);
+
+			constexpr size_t kMaxCrashLogs = 5;
+			constexpr size_t kMaxTotalLogs = 15;
+			for (size_t i = kMaxCrashLogs; i < crashFiles.size(); ++i) {
+				unlink((logcatDir + "/" + crashFiles[i].name).c_str());
+			}
+			const size_t keptCrash = std::min(crashFiles.size(), kMaxCrashLogs);
+			const size_t maxOther = (kMaxTotalLogs > keptCrash) ? (kMaxTotalLogs - keptCrash) : 0;
+			for (size_t i = maxOther; i < otherLogs.size(); ++i) {
+				unlink((logcatDir + "/" + otherLogs[i].name).c_str());
 			}
 		}
 	}

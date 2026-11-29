@@ -1090,6 +1090,7 @@ DownloadProgressSnapshot ArtworkManifest::buildProgressSnapshot() const
 		item.type = key.type;
 		item.crc = key.crc;
 		item.state = resIt->second.state;
+		item.retryCount = resIt->second.retryCount;
 		item.downloadedBytes = resIt->second.downloadedBytes;
 		item.totalBytes = resIt->second.expectedSize;
 		item.error = resIt->second.lastError;
