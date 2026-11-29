@@ -118,8 +118,8 @@ void refreshCustomPedAssets(CPlayerPed* ped)
 	for (int i = 0; i < 10; ++i) {
 		if (ped->m_attachedObjects[i].slotUsed
 			&& artwork::isCustomObjectId(ped->m_attachedObjects[i].info.iModel)
-			&& ped->m_attachedObjects[i].object
-			&& !artwork::isInternalCustomSlot(ped->m_attachedObjects[i].object->GetModelIndex())) {
+			&& (!ped->m_attachedObjects[i].object
+				|| !artwork::isInternalCustomSlot(ped->m_attachedObjects[i].object->GetModelIndex()))) {
 			if (art.ensureCustomObjectLoaded(ped->m_attachedObjects[i].info.iModel) >= 0) {
 				NEW_ATTACHED_OBJECT copy = ped->m_attachedObjects[i].info;
 				ped->SetAttachedObject(i, &copy);

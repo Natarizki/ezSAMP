@@ -253,16 +253,27 @@ void routeGtaTouch(int type, int num, int posX, int posY, ForwardGtaTouchFn forw
 		return;
 	}
 
-	// 0. Live In-Game Touch HUD Editor owns 100% of touch input while open
+	const uint32_t flags = g_overlayFlags.load(std::memory_order_acquire);
+
+	// 0. Live In-Game Touch HUD Editor owns 100% of touch input while open,
+	//    except when the ImGui on-screen keyboard is active on top of it (e.g. typing custom commands/labels).
 	if (TouchHud::isEditorOpen()) {
+		if ((flags & input_arbiter::kOverlayImGuiKeyboard) != 0u) {
+			g_imguiOwnedPointers = 0;
+			g_radarOwnedPointers = 0;
+			g_rpModalOwnedPointers = 0;
+			g_gtaPointers.releaseAll(forwardToGta);
+			sendToImGui(type, num, posX, posY);
+			return;
+		}
 		g_imguiOwnedPointers = 0;
 		g_radarOwnedPointers = 0;
+		g_rpModalOwnedPointers = 0;
 		g_gtaPointers.releaseAll(forwardToGta);
 		TouchHud::handleTouch(type, num, static_cast<float>(posX), static_cast<float>(posY));
 		return;
 	}
 
-	const uint32_t flags = g_overlayFlags.load(std::memory_order_acquire);
 	const bool javaDialogOpen = (flags & input_arbiter::kOverlayJavaDialog) != 0u;
 	const bool modalBlocking = input_arbiter::isModalBlockingGtaTouch(flags);
 
@@ -273,8 +284,9 @@ void routeGtaTouch(int type, int num, int posX, int posY, ForwardGtaTouchFn forw
 		return;
 	}
 
-	// 2. Modal native ImGui overlays (ImGui Keyboard, Scoreboard)
+	// 2. Modal native ImGui overlays (ImGui Keyboard, Scoreboard, Java Keyboard)
 	if (modalBlocking) {
+		g_imguiOwnedPointers = 0;
 		g_radarOwnedPointers = 0;
 		g_gtaPointers.releaseAll(forwardToGta);
 
@@ -326,7 +338,14 @@ void routeGtaTouch(int type, int num, int posX, int posY, ForwardGtaTouchFn forw
 		}
 	}
 
-	// 4. Continue pointer already owned by ImGui overlay (Chat / Voice / Spawn) or GTA Radar
+	// 4. Continue pointer already owned by ImGui overlay (Chat / Voice / Spawn) or GTA Radar.
+	//    A brand-new finger Down (type == 2) ALWAYS starts a fresh gesture and clears any stale
+	//    ownership bit that could have survived an interrupted overlay/keyboard transition.
+	if (type == 2 && hasBit) {
+		g_imguiOwnedPointers &= ~pBit;
+		g_radarOwnedPointers &= ~pBit;
+		g_rpModalOwnedPointers &= ~pBit;
+	}
 	if (hasBit && (g_imguiOwnedPointers & pBit) != 0u) {
 		sendToImGui(type, num, posX, posY);
 		if (type == 1) g_imguiOwnedPointers &= ~pBit;

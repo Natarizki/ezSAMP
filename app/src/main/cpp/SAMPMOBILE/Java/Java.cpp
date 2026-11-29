@@ -9,6 +9,7 @@
 #include "../UI/SAMPWidgets/Chat.h"
 #include "../Net/NetGame.h"
 #include "../Game/Artwork/ArtworkManager.h"
+#include <encoding.h>
 
 #include <spdlog/spdlog.h>
 #include <deque>
@@ -58,8 +59,11 @@ void Java::processPendingInputs()
 		keyQueue.swap(g_pendingHardwareKeys);
 	}
 
-	if (pUI && pUI->chat()) {
-		for (const auto& s : kbQueue) {
+	for (const auto& s : kbQueue) {
+		if (TouchHud::consumeEditorTextInput(Encoding::cp2utf(s))) {
+			continue;
+		}
+		if (pUI && pUI->chat()) {
 			pUI->chat()->keyboardEvent(s);
 		}
 	}

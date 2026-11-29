@@ -68,6 +68,13 @@ inline void writeLE32(uint8_t* p, uint32_t v) noexcept
 	p[3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
 }
 
+inline void writeLEFloat(uint8_t* p, float v) noexcept
+{
+	uint32_t bits = 0;
+	std::memcpy(&bits, &v, sizeof(bits));
+	writeLE32(p, bits);
+}
+
 struct ChunkView {
 	uint32_t type = 0;
 	uint32_t length = 0;
@@ -344,8 +351,25 @@ bool collect2dfxLightSizePatches(const uint8_t* data, const ChunkView& ec, std::
 	return true;
 }
 
+struct StripSpan {
+	std::vector<size_t> ancestorHeaders;
+	size_t start = 0;
+	size_t end = 0;
+};
+
+struct UvNormalizeRegion {
+	size_t uvOffset = 0;
+	size_t triOffset = 0;
+	uint32_t numVertices = 0;
+	uint32_t numTriangles = 0;
+	uint32_t numUvSets = 0;
+};
+
 bool validateGeometry(const uint8_t* data, const ChunkView& geom, DffValidationResult& res,
-	std::vector<size_t>& out2dfxLightSizePatches, std::string& err)
+	bool stripSkinPlg, const std::vector<size_t>& geomAncestors,
+	std::vector<StripSpan>& outStripSpans,
+	std::vector<size_t>& out2dfxLightSizePatches,
+	std::vector<UvNormalizeRegion>& outUvRegions, std::string& err)
 {
 	ChunkView st{};
 	if (!readChunk(data, geom.payloadStart, geom.payloadEnd, st) || st.type != kRwStruct) {
@@ -421,6 +445,12 @@ bool validateGeometry(const uint8_t* data, const ChunkView& geom, DffValidationR
 						}
 					}
 					res.hasSkinPlg = true;
+					if (stripSkinPlg) {
+						std::vector<size_t> ancestors = geomAncestors;
+						ancestors.push_back(geom.headerOffset);
+						ancestors.push_back(child.headerOffset);
+						outStripSpans.push_back(StripSpan{std::move(ancestors), ec.headerOffset, ec.payloadEnd});
+					}
 				} else if (ec.type == kRwBinMeshPlg) {
 					if (ec.length < 12u) {
 						err = "BinMeshPLG truncated";
@@ -488,15 +518,28 @@ bool validateGeometry(const uint8_t* data, const ChunkView& geom, DffValidationR
 			}
 			cur += bytes;
 		}
+		const size_t uvStart = cur;
+		bool hasLargeUv = false;
 		if (numUvSets > 0) {
 			const size_t bytes = static_cast<size_t>(numUvSets) * numVertices * 8u;
 			if (st.payloadEnd - cur < bytes) {
 				err = "Geometry texcoords truncated";
 				return false;
 			}
+			const size_t totalUvPairs = static_cast<size_t>(numUvSets) * numVertices;
+			for (size_t i = 0; i < totalUvPairs; ++i) {
+				const float u = readLEFloat(data + uvStart + i * 8u);
+				const float v = readLEFloat(data + uvStart + i * 8u + 4u);
+				if ((std::isfinite(u) && std::fabs(u) > 16.0f)
+					|| (std::isfinite(v) && std::fabs(v) > 16.0f)) {
+					hasLargeUv = true;
+					break;
+				}
+			}
 			cur += bytes;
 		}
 		// Triangle list: numTriangles * 8 bytes (v2, v1, matId, v3)
+		const size_t triStart = cur;
 		const size_t triBytes = static_cast<size_t>(numTriangles) * 8u;
 		if (st.payloadEnd - cur < triBytes) {
 			err = "Geometry triangles truncated";
@@ -516,6 +559,9 @@ bool validateGeometry(const uint8_t* data, const ChunkView& geom, DffValidationR
 				err = "Geometry triangle material index out of bounds";
 				return false;
 			}
+		}
+		if (hasLargeUv && numUvSets > 0 && numVertices > 0 && numTriangles > 0) {
+			outUvRegions.push_back(UvNormalizeRegion{uvStart, triStart, numVertices, numTriangles, numUvSets});
 		}
 		cur += triBytes;
 
@@ -890,7 +936,7 @@ bool prepareColBodyForEngine(const uint8_t* colData, size_t colLen,
 	return true;
 }
 
-DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool extractAndStripCol)
+DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool extractAndStripCol, bool stripSkinPlg)
 {
 	DffValidationResult res{};
 	if (!data || size < 24u) {
@@ -923,12 +969,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 		return res;
 	}
 
-	// Track any embedded collision sub-chunks inside Clump's Extension for optional stripping.
-	struct StripSpan {
-		size_t extHeaderOffset = 0;
-		size_t start = 0;
-		size_t end = 0;
-	};
+	// Track any stripped sub-chunks (Clump embedded COL and/or Geometry SkinPLG for static objects).
 	struct AtomicRef {
 		uint32_t frameIdx = 0;
 		uint32_t geomIdx = 0;
@@ -936,6 +977,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 	};
 	std::vector<StripSpan> stripSpans;
 	std::vector<size_t> lightSizePatches;
+	std::vector<UvNormalizeRegion> uvRegions;
 	std::vector<AtomicRef> atomicRefs;
 	uint32_t geomListCount = 0;
 
@@ -971,6 +1013,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 				res.error = "GeometryList count out of range";
 				return res;
 			}
+			const std::vector<size_t> glAncestors = {clump.headerOffset, child.headerOffset};
 			size_t gOff = glStruct.payloadEnd;
 			uint32_t parsedGeoms = 0;
 			while (gOff < child.payloadEnd) {
@@ -980,7 +1023,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 					return res;
 				}
 				if (gc.type == kRwGeometry) {
-					if (!validateGeometry(data, gc, res, lightSizePatches, res.error)) {
+					if (!validateGeometry(data, gc, res, stripSkinPlg, glAncestors, stripSpans, lightSizePatches, uvRegions, res.error)) {
 						return res;
 					}
 					++parsedGeoms;
@@ -1003,6 +1046,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 			}
 			const uint32_t frameIdx = readLE32(data + aStruct.payloadStart);
 			const uint32_t geomIdx = readLE32(data + aStruct.payloadStart + 4u);
+			const std::vector<size_t> atomicAncestors = {clump.headerOffset, child.headerOffset};
 			bool hasInlineGeom = false;
 			size_t aOff = aStruct.payloadEnd;
 			while (aOff < child.payloadEnd) {
@@ -1016,7 +1060,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 						res.error = "Atomic inline geometry count exceeds limit";
 						return res;
 					}
-					if (!validateGeometry(data, ac, res, lightSizePatches, res.error)) {
+					if (!validateGeometry(data, ac, res, stripSkinPlg, atomicAncestors, stripSpans, lightSizePatches, uvRegions, res.error)) {
 						return res;
 					}
 					hasInlineGeom = true;
@@ -1049,7 +1093,7 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 						}
 						// Always strip embedded collision chunks before RpClumpStreamRead so GTA never
 						// overflows its 64KB PC_Scratch or chokes on 0x0253F2FF.
-						stripSpans.push_back(StripSpan{child.headerOffset, ec.headerOffset, ec.payloadEnd});
+						stripSpans.push_back(StripSpan{{clump.headerOffset, child.headerOffset}, ec.headerOffset, ec.payloadEnd});
 					}
 				}
 				eOff = ec.payloadEnd;
@@ -1074,16 +1118,17 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 		}
 	}
 
-	if (extractAndStripCol && !stripSpans.empty()) {
-		// Rebuild the DFF bytes without the stripped collision extension sub-chunks,
-		// updating the exact Clump and Clump Extension 4-byte length fields.
+	if (!stripSpans.empty()) {
+		// Sort disjoint spans in ascending offset order and rebuild DFF while shrinking
+		// every enclosing ancestor chunk's 4-byte length field accurately.
+		std::sort(stripSpans.begin(), stripSpans.end(),
+			[](const StripSpan& a, const StripSpan& b) { return a.start < b.start; });
+
 		std::vector<uint8_t> out;
 		out.reserve(size);
 
-		// All stripped spans come from the single Clump and its Extension(s) in ascending order.
-		std::vector<size_t> extHeaders;
-		std::vector<uint32_t> extRemoved;
-		uint32_t totalRemoved = 0;
+		std::vector<size_t> headerOffsets;
+		std::vector<uint32_t> headerRemoved;
 
 		size_t cursor = 0;
 		for (const auto& sp : stripSpans) {
@@ -1091,20 +1136,19 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 				out.insert(out.end(), data + cursor, data + sp.start);
 			}
 			const uint32_t removed = static_cast<uint32_t>(sp.end - sp.start);
-			totalRemoved += removed;
-			// Track per-extension removed byte count (map original offset -> new offset)
-			const size_t origExtOff = sp.extHeaderOffset;
-			bool foundExt = false;
-			for (size_t i = 0; i < extHeaders.size(); ++i) {
-				if (extHeaders[i] == origExtOff) {
-					extRemoved[i] += removed;
-					foundExt = true;
-					break;
+			for (size_t hdrOff : sp.ancestorHeaders) {
+				bool found = false;
+				for (size_t i = 0; i < headerOffsets.size(); ++i) {
+					if (headerOffsets[i] == hdrOff) {
+						headerRemoved[i] += removed;
+						found = true;
+						break;
+					}
 				}
-			}
-			if (!foundExt) {
-				extHeaders.push_back(origExtOff);
-				extRemoved.push_back(removed);
+				if (!found) {
+					headerOffsets.push_back(hdrOff);
+					headerRemoved.push_back(removed);
+				}
 			}
 			cursor = sp.end;
 		}
@@ -1112,21 +1156,17 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 			out.insert(out.end(), data + cursor, data + size);
 		}
 
-		// Patch Clump length (clump.headerOffset is strictly before all strip spans)
-		const uint32_t newClumpLen = clump.length - totalRemoved;
-		writeLE32(out.data() + clump.headerOffset + 4u, newClumpLen);
-
-		// Patch each affected Extension length (adjust offset by bytes removed strictly before it)
-		for (size_t i = 0; i < extHeaders.size(); ++i) {
+		// Patch each affected ancestor chunk length (adjust offset by bytes removed strictly before it)
+		for (size_t i = 0; i < headerOffsets.size(); ++i) {
 			size_t removedBefore = 0;
 			for (const auto& sp : stripSpans) {
-				if (sp.end <= extHeaders[i]) {
+				if (sp.end <= headerOffsets[i]) {
 					removedBefore += (sp.end - sp.start);
 				}
 			}
-			const size_t newExtOff = extHeaders[i] - removedBefore;
-			const uint32_t origExtLen = readLE32(data + extHeaders[i] + 4u);
-			writeLE32(out.data() + newExtOff + 4u, origExtLen - extRemoved[i]);
+			const size_t newHdrOff = headerOffsets[i] - removedBefore;
+			const uint32_t origLen = readLE32(data + headerOffsets[i] + 4u);
+			writeLE32(out.data() + newHdrOff + 4u, origLen - headerRemoved[i]);
 		}
 
 		res.sanitizedDff = std::move(out);
@@ -1138,16 +1178,140 @@ DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool
 		}
 		for (size_t origOff : lightSizePatches) {
 			size_t removedBefore = 0;
-			if (extractAndStripCol) {
-				for (const auto& sp : stripSpans) {
-					if (sp.end <= origOff) {
-						removedBefore += (sp.end - sp.start);
-					}
+			for (const auto& sp : stripSpans) {
+				if (sp.end <= origOff) {
+					removedBefore += (sp.end - sp.start);
 				}
 			}
 			const size_t newOff = origOff - removedBefore;
 			if (newOff + 4u <= res.sanitizedDff.size()) {
 				writeLE32(res.sanitizedDff.data() + newOff, 0x4Cu);
+			}
+		}
+	}
+
+	// Load-time integer UV-island normalization for large-UV 0.3.DL tiled meshes:
+	// Mobile libGTASA.so compresses vertex UVs into int16_t (UV * 512, max +-64) and passes
+	// Out_Tex0 as varying mediump (FP16). Many PC 0.3.DL ground/building meshes place UV islands
+	// at |u|,|v| = 300..1500+ while each connected triangle island spans only 0.5..25 tiles.
+	// Shifting each connected component by an exact integer (floor(midU), floor(midV)) is
+	// mathematically identical under GL_REPEAT while restoring full precision at ZERO GPU cost!
+	for (const auto& reg : uvRegions) {
+		size_t removedBeforeUv = 0;
+		for (const auto& sp : stripSpans) {
+			if (sp.end <= reg.uvOffset) {
+				removedBeforeUv += (sp.end - sp.start);
+			}
+		}
+		const size_t newUvOff = reg.uvOffset - removedBeforeUv;
+		const size_t uvBytes = static_cast<size_t>(reg.numUvSets) * reg.numVertices * 8u;
+		const size_t targetSize = res.sanitizedDff.empty() ? size : res.sanitizedDff.size();
+		if (newUvOff + uvBytes > targetSize) {
+			continue;
+		}
+
+		std::vector<uint32_t> parent(reg.numVertices);
+		for (uint32_t i = 0; i < reg.numVertices; ++i) parent[i] = i;
+		auto findRoot = [&](uint32_t x) {
+			while (parent[x] != x) {
+				parent[x] = parent[parent[x]];
+				x = parent[x];
+			}
+			return x;
+		};
+		auto unite = [&](uint32_t a, uint32_t b) {
+			const uint32_t ra = findRoot(a);
+			const uint32_t rb = findRoot(b);
+			if (ra != rb) parent[ra] = rb;
+		};
+
+		const uint8_t* triBase = data + reg.triOffset;
+		for (uint32_t t = 0; t < reg.numTriangles; ++t) {
+			const uint8_t* tp = triBase + static_cast<size_t>(t) * 8u;
+			const uint16_t v2 = readLE16(tp + 0);
+			const uint16_t v1 = readLE16(tp + 2);
+			const uint16_t v3 = readLE16(tp + 6);
+			unite(v1, v2);
+			unite(v2, v3);
+		}
+		for (uint32_t i = 0; i < reg.numVertices; ++i) {
+			parent[i] = findRoot(i);
+		}
+
+		struct UvBounds {
+			float minU = 0.0f;
+			float maxU = 0.0f;
+			float minV = 0.0f;
+			float maxV = 0.0f;
+			bool has = false;
+		};
+		std::vector<UvBounds> bounds(reg.numVertices);
+		std::vector<float> shiftU(reg.numVertices);
+		std::vector<float> shiftV(reg.numVertices);
+
+		for (uint32_t s = 0; s < reg.numUvSets; ++s) {
+			std::fill(bounds.begin(), bounds.end(), UvBounds{});
+			const size_t setOrigOff = reg.uvOffset + static_cast<size_t>(s) * reg.numVertices * 8u;
+			const size_t setNewOff  = newUvOff     + static_cast<size_t>(s) * reg.numVertices * 8u;
+
+			for (uint32_t i = 0; i < reg.numVertices; ++i) {
+				const float u = readLEFloat(data + setOrigOff + static_cast<size_t>(i) * 8u);
+				const float v = readLEFloat(data + setOrigOff + static_cast<size_t>(i) * 8u + 4u);
+				if (!std::isfinite(u) || !std::isfinite(v)) continue;
+				UvBounds& b = bounds[parent[i]];
+				if (!b.has) {
+					b.minU = b.maxU = u;
+					b.minV = b.maxV = v;
+					b.has = true;
+				} else {
+					if (u < b.minU) b.minU = u;
+					if (u > b.maxU) b.maxU = u;
+					if (v < b.minV) b.minV = v;
+					if (v > b.maxV) b.maxV = v;
+				}
+			}
+
+			bool anyShift = false;
+			for (uint32_t i = 0; i < reg.numVertices; ++i) {
+				shiftU[i] = 0.0f;
+				shiftV[i] = 0.0f;
+				const UvBounds& b = bounds[i];
+				if (!b.has) continue;
+				if (std::max(std::fabs(b.minU), std::fabs(b.maxU)) > 16.0f) {
+					const float su = std::trunc((b.minU + b.maxU) * 0.5f);
+					if (std::fabs(su) >= 1.0f) {
+						shiftU[i] = su;
+						anyShift = true;
+					}
+				}
+				if (std::max(std::fabs(b.minV), std::fabs(b.maxV)) > 16.0f) {
+					const float sv = std::trunc((b.minV + b.maxV) * 0.5f);
+					if (std::fabs(sv) >= 1.0f) {
+						shiftV[i] = sv;
+						anyShift = true;
+					}
+				}
+			}
+
+			if (anyShift) {
+				if (res.sanitizedDff.empty()) {
+					res.sanitizedDff.assign(data, data + size);
+				}
+				uint8_t* dstSet = res.sanitizedDff.data() + setNewOff;
+				for (uint32_t i = 0; i < reg.numVertices; ++i) {
+					const uint32_t r = parent[i];
+					const float su = shiftU[r];
+					const float sv = shiftV[r];
+					if (su == 0.0f && sv == 0.0f) continue;
+					const float u = readLEFloat(data + setOrigOff + static_cast<size_t>(i) * 8u);
+					const float v = readLEFloat(data + setOrigOff + static_cast<size_t>(i) * 8u + 4u);
+					if (std::isfinite(u) && su != 0.0f) {
+						writeLEFloat(dstSet + static_cast<size_t>(i) * 8u, u - su);
+					}
+					if (std::isfinite(v) && sv != 0.0f) {
+						writeLEFloat(dstSet + static_cast<size_t>(i) * 8u + 4u, v - sv);
+					}
+				}
 			}
 		}
 	}

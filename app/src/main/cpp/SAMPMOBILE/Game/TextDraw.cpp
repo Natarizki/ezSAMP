@@ -547,6 +547,7 @@ void CTextDraw::DrawUnicode()
 	s_batch.flush(fontRaster);
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void*) 0);
 	RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTIONREF, (void*) 0);
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*) rwTEXTUREADDRESSWRAP);
 }
 
 void CTextDraw::DrawDefault()

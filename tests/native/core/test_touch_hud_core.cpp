@@ -159,15 +159,80 @@ void testCombosMultiTouchAndAltSmartLatch()
 
 void testPubgAutoSprintLockAndRpOverlay()
 {
-	// Verify default fresh-install preset uses Joystick steering for vehicles
+	// Verify default fresh-install preset uses Joystick steering and 135% default joystick scale
 	const auto defRp = makePresetLayout(PresetId::RoleplayHeavy);
 	const auto defPubg = makePresetLayout(PresetId::PubgCompetitive);
 	const auto defMin = makePresetLayout(PresetId::TwoFingerMinimal);
 	EXPECT(defRp.prefs.vehicleSteering == VehicleSteeringMode::Joystick);
 	EXPECT(defPubg.prefs.vehicleSteering == VehicleSteeringMode::Joystick);
 	EXPECT(defMin.prefs.vehicleSteering == VehicleSteeringMode::Joystick);
+	EXPECT(std::fabs(defRp.ctrl(ControlId::Joystick).scale - 1.35f) < 0.001f);
+	EXPECT(std::fabs(defRp.ctrl(ControlId::VehJoystick).scale - 1.35f) < 0.001f);
+	EXPECT(std::fabs(defPubg.ctrl(ControlId::Joystick).scale - 1.35f) < 0.001f);
+	EXPECT(std::fabs(defMin.ctrl(ControlId::Joystick).scale - 1.35f) < 0.001f);
 
-	// Verify PUBG auto-sprint lock lifecycle
+	// Verify v3 -> v4 JSON migration upgrades untouched 1.00x default joystick scale to 1.35x
+	// while preserving user-customized joystick scales.
+	{
+		TouchHudLayout migrated{};
+		const char* v3Default = "{\"version\":3,\"controls\":{\"joystick\":{\"x\":0.14,\"y\":0.74,\"scale\":1.0,\"opacity\":0.78,\"visible\":true},\"veh_joystick\":{\"x\":0.15,\"y\":0.76,\"scale\":1.0,\"opacity\":0.78,\"visible\":true}}}";
+		EXPECT(deserializeLayoutJson(v3Default, migrated));
+		EXPECT(std::fabs(migrated.ctrl(ControlId::Joystick).scale - 1.35f) < 0.001f);
+		EXPECT(std::fabs(migrated.ctrl(ControlId::VehJoystick).scale - 1.35f) < 0.001f);
+
+		TouchHudLayout customPreserved{};
+		const char* v3Custom = "{\"version\":3,\"controls\":{\"joystick\":{\"x\":0.14,\"y\":0.74,\"scale\":1.15,\"opacity\":0.78,\"visible\":true}}}";
+		EXPECT(deserializeLayoutJson(v3Custom, customPreserved));
+		EXPECT(std::fabs(customPreserved.ctrl(ControlId::Joystick).scale - 1.15f) < 0.001f);
+	}
+
+	// Verify floating joystick zone defaults to left 25%, leaving 75% for camera look,
+	// and respects custom joystickZoneWidth (clamped to [15%..50%]) with JSON persistence.
+	{
+		EXPECT(std::fabs(defRp.prefs.joystickZoneWidth - 0.25f) < 0.001f);
+
+		TouchHudCore zoneHud;
+		zoneHud.setScreenSize(1920.0f, 1080.0f);
+		zoneHud.setLayout(defRp);
+		zoneHud.setCapabilities(makeOnFootCaps(), 4500);
+
+		// Touch at x = 28% of screen width (538px > 480px) -> must rotate camera, NOT activate joystick!
+		zoneHud.onTouch(TouchAction::Down, 0, 538.0f, 650.0f, 4500);
+		zoneHud.onTouch(TouchAction::Move, 0, 598.0f, 630.0f, 4510);
+		const auto camOut = zoneHud.stepFrame(4520);
+		EXPECT(!zoneHud.visualState().joystickActive);
+		EXPECT(!camOut.stickTouched);
+		EXPECT(camOut.lookActive);
+		EXPECT(std::fabs(camOut.lookDeltaX - 60.0f) < 0.01f);
+		zoneHud.onTouch(TouchAction::Up, 0, 598.0f, 630.0f, 4530);
+
+		// Touch at x = 22% of screen width (422px < 480px) -> activates floating joystick cleanly!
+		zoneHud.onTouch(TouchAction::Down, 1, 422.0f, 650.0f, 4540);
+		EXPECT(zoneHud.visualState().joystickActive);
+		zoneHud.onTouch(TouchAction::Up, 1, 422.0f, 650.0f, 4550);
+
+		// Expand custom joystick zone to 40% -> x = 35% (672px < 768px) now activates floating joystick!
+		auto customZone = defRp;
+		customZone.prefs.joystickZoneWidth = 0.40f;
+		zoneHud.setLayout(customZone);
+		zoneHud.onTouch(TouchAction::Down, 2, 672.0f, 650.0f, 4560);
+		EXPECT(zoneHud.visualState().joystickActive);
+		zoneHud.onTouch(TouchAction::Up, 2, 672.0f, 650.0f, 4570);
+
+		// JSON round-trip & range clamping [0.15 .. 0.50]
+		const std::string zJson = serializeLayoutJson(customZone);
+		TouchHudLayout zLoaded{};
+		EXPECT(deserializeLayoutJson(zJson, zLoaded));
+		EXPECT(std::fabs(zLoaded.prefs.joystickZoneWidth - 0.40f) < 0.001f);
+
+		TouchHudLayout zClampedLo{}, zClampedHi{};
+		EXPECT(deserializeLayoutJson("{\"version\":5,\"prefs\":{\"joystick_zone_width\":0.05}}", zClampedLo));
+		EXPECT(std::fabs(zClampedLo.prefs.joystickZoneWidth - 0.15f) < 0.001f);
+		EXPECT(deserializeLayoutJson("{\"version\":5,\"prefs\":{\"joystick_zone_width\":0.90}}", zClampedHi));
+		EXPECT(std::fabs(zClampedHi.prefs.joystickZoneWidth - 0.50f) < 0.001f);
+	}
+
+	// Verify PUBG auto-sprint lock lifecycle (raised threshold prevents accidental triggers)
 	TouchHudCore hud;
 	hud.setScreenSize(1920.0f, 1080.0f);
 	hud.setLayout(defRp);
@@ -175,9 +240,12 @@ void testPubgAutoSprintLockAndRpOverlay()
 
 	const auto joyC = hud.controlCircle(ControlId::Joystick);
 	hud.onTouch(TouchAction::Down, 0, joyC.cx, joyC.cy, 5000);
-	// Push straight up beyond 1.25 * radius -> locks auto-sprint!
-	hud.onTouch(TouchAction::Move, 0, joyC.cx, joyC.cy - joyC.r * 1.4f, 5020);
-	hud.onTouch(TouchAction::Up,   0, joyC.cx, joyC.cy - joyC.r * 1.4f, 5040);
+	// Normal full-forward / mild overshoot (1.35 * radius) must NOT accidentally lock auto-sprint!
+	hud.onTouch(TouchAction::Move, 0, joyC.cx, joyC.cy - joyC.r * 1.35f, 5010);
+	EXPECT(!hud.visualState().sprintLocked);
+	// Deliberate push straight up into raised sprint-lock badge (>= 1.50 * radius) -> locks auto-sprint!
+	hud.onTouch(TouchAction::Move, 0, joyC.cx, joyC.cy - joyC.r * 1.60f, 5020);
+	hud.onTouch(TouchAction::Up,   0, joyC.cx, joyC.cy - joyC.r * 1.60f, 5040);
 
 	const auto runOut = hud.stepFrame(5050);
 	EXPECT(hud.visualState().sprintLocked);
@@ -469,6 +537,103 @@ void testPcSampDirectionalQuantizationAndSpectating()
 	const auto passOut = hud.stepFrame(9230);
 	EXPECT(passOut.vehSteerUD == 0);   // Passenger doesn't steer driver's vehicle
 	EXPECT(passOut.syncUD == 128);     // Server receives KEY_DOWN (+128) in PassengerSync!
+	// 6) Custom key combo label builder & UTF-8 safe truncation
+	EXPECT(buildComboLabel(0u) == "KEY");
+	EXPECT(buildComboLabel(keyBit(SampKey::Walk) | keyBit(SampKey::Yes)) == "ALT+Y");
+	EXPECT(buildComboLabel(keyBit(SampKey::SecondaryAttack) | keyBit(SampKey::Jump) | keyBit(SampKey::LookLeft)) == "F+JMP+Q");
+	{
+		CustomButtonSlot utfSlot{};
+		// 8 Chinese chars = 24 UTF-8 bytes; buffer is 24 bytes (max 23 payload bytes) -> must keep 7 complete chars (21 bytes), never slice mid-char!
+		utfSlot.setLabel("一二三四五六七八");
+		EXPECT(std::string(utfSlot.label) == "一二三四五六七");
+		EXPECT(std::strlen(utfSlot.label) == 21u);
+	}
+}
+
+void testSlowFrameStickyTapLatchAndCancelClearsAlt()
+{
+	TouchHudCore hud;
+	hud.setScreenSize(1920.0f, 1080.0f);
+	hud.setLayout(makePresetLayout(PresetId::RoleplayHeavy));
+	hud.setCapabilities(makeOnFootCaps(), 1000);
+
+	std::array<RpStripLayoutItem, static_cast<size_t>(RpStripItem::Count)> items{};
+	hud.computeRpStripItems(items);
+	const auto& yRect   = items[static_cast<size_t>(RpStripItem::KeyY)].rect;
+	const auto& altRect = items[static_cast<size_t>(RpStripItem::KeyAlt)].rect;
+
+	// 1) Fast 30ms tap on Y while a heavy frame stalls 180ms (> kMinKeyPulseMs = 110ms):
+	// sticky pending tap mask must ensure the tap is NEVER dropped and still pulses >= 110ms!
+	hud.onTouch(TouchAction::Down, 0, yRect.x + 8.0f, yRect.y + 8.0f, 1100);
+	hud.onTouch(TouchAction::Up,   0, yRect.x + 8.0f, yRect.y + 8.0f, 1130);
+
+	const auto slowFrame = hud.stepFrame(1280); // 180ms later — old wall-clock pulse would already be expired!
+	EXPECT(slowFrame.isKeyActive(SampKey::Yes));
+
+	const auto heldFrame = hud.stepFrame(1360); // 80ms after first observation — still held
+	EXPECT(heldFrame.isKeyActive(SampKey::Yes));
+
+	const auto doneFrame = hud.stepFrame(1450); // 170ms after first observation — cleanly released
+	EXPECT(!doneFrame.isKeyActive(SampKey::Yes));
+
+	// 2) Fast 25ms joystick flick across a 180ms frame stall still delivers syncLR = +128
+	const auto joyC = hud.controlCircle(ControlId::Joystick);
+	hud.onTouch(TouchAction::Down, 0, joyC.cx, joyC.cy, 2000);
+	hud.onTouch(TouchAction::Move, 0, joyC.cx + joyC.r * 0.85f, joyC.cy, 2010);
+	hud.onTouch(TouchAction::Up,   0, joyC.cx + joyC.r * 0.85f, joyC.cy, 2025);
+	const auto slowFlick = hud.stepFrame(2200);
+	EXPECT(slowFlick.syncLR == 128);
+	const auto expiredFlick = hud.stepFrame(2400);
+	EXPECT(expiredFlick.syncLR == 0);
+
+	// 3) onCancelAll() (e.g. keyboard/dialog/editor close) clears smart ALT latch so KEY_WALK never sticks
+	hud.onTouch(TouchAction::Down, 0, altRect.x + 8.0f, altRect.y + 8.0f, 3000);
+	hud.onTouch(TouchAction::Up,   0, altRect.x + 8.0f, altRect.y + 8.0f, 3040);
+	const auto altLatched = hud.stepFrame(3060);
+	EXPECT(altLatched.isKeyActive(SampKey::Walk));
+	hud.onCancelAll(3100);
+	const auto afterCancel = hud.stepFrame(3250);
+	EXPECT(!afterCancel.isKeyActive(SampKey::Walk));
+
+	// 4) Custom button W/A/S/D directional keys + max 3-key combo cap & JSON round-trip
+	auto L = makePresetLayout(PresetId::RoleplayHeavy);
+	auto& cb = L.customButtons[0];
+	cb.enabled = true;
+	cb.actionType = CustomActionType::KeyCombo;
+	cb.contextMask = kCtxBoth;
+	cb.cx = 0.50f;
+	cb.cy = 0.50f;
+	cb.keyMask = keyBit(SampKey::Walk) | kComboDirUp | keyBit(SampKey::Yes);
+	EXPECT(countComboKeys(cb.keyMask) == 3u);
+	EXPECT(buildComboLabel(cb.keyMask) == "ALT+W+Y");
+
+	// Over-limit 5-key mask must be sanitized down to <= 3 keys by sanitizeComboMask & clampAll
+	L.customButtons[1].enabled = true;
+	L.customButtons[1].keyMask = keyBit(SampKey::Walk) | keyBit(SampKey::Yes) | keyBit(SampKey::No)
+		| kComboDirUp | kComboDirRight;
+	L.clampAll();
+	EXPECT(countComboKeys(L.customButtons[1].keyMask) == kMaxCustomComboKeys);
+
+	// JSON round-trip preserves W/A/S/D directional combo bits cleanly
+	const std::string json = serializeLayoutJson(L);
+	TouchHudLayout loaded{};
+	EXPECT(deserializeLayoutJson(json, loaded));
+	EXPECT(loaded.customButtons[0].keyMask == (keyBit(SampKey::Walk) | kComboDirUp | keyBit(SampKey::Yes)));
+
+	// Pressing ALT+W+Y custom button emits KEY_WALK + KEY_YES + forward moveUD/syncUD == -128 without leaking high bits!
+	hud.setLayout(loaded);
+	hud.setCapabilities(makeOnFootCaps(), 4000);
+	const auto cbCircle = hud.customButtonCircle(0);
+	hud.onTouch(TouchAction::Down, 0, cbCircle.cx, cbCircle.cy, 4010);
+	const auto comboHeld = hud.stepFrame(4020);
+	EXPECT(comboHeld.isKeyActive(SampKey::Walk));
+	EXPECT(comboHeld.isKeyActive(SampKey::Yes));
+	EXPECT((comboHeld.activeKeyMask & ~kSampKeyMaskAll) == 0u);
+	EXPECT(comboHeld.moveUD == -128);
+	EXPECT(comboHeld.syncUD == -128);
+	hud.onTouch(TouchAction::Up, 0, cbCircle.cx, cbCircle.cy, 4030);
+	const auto comboPulse = hud.stepFrame(4060);
+	EXPECT(comboPulse.syncUD == -128);
 }
 
 } // namespace
@@ -482,6 +647,7 @@ int main()
 	testVehicleControlsAndQELookBehind();
 	testCustomComboAndCommandButtonsAndJsonRoundTrip();
 	testPcSampDirectionalQuantizationAndSpectating();
+	testSlowFrameStickyTapLatchAndCancelClearsAlt();
 
 	if (g_failures > 0) {
 		std::fprintf(stderr, "touch_hud_core: %d failure(s)\n", g_failures);

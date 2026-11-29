@@ -871,8 +871,17 @@ void drawJoystick(ImDrawList* dl, ImFont* font, const touch_hud::ScreenCircle& b
 
 	// PUBG auto-sprint lock badge above joystick with running-man silhouette
 	if (showSprintLock && (vis.joystickActive || vis.sprintLocked)) {
-		const ImVec2 lockPos(anchor.x, anchor.y - r * 1.32f);
-		const float lr = r * 0.27f;
+		const ImVec2 lockPos(anchor.x, anchor.y - r * touch_hud::TouchHudCore::kSprintLockVisualMult);
+		const float lr = r * 0.24f;
+		// Subtle vertical guide stem connecting joystick top rim to raised sprint-lock badge
+		const float stemTop = lockPos.y + lr + 3.0f;
+		const float stemBot = anchor.y - r * 1.05f;
+		if (stemBot > stemTop + 2.0f) {
+			const ImU32 stemCol = vis.sprintLocked
+				? rgba(pal.accentBright, alpha * 0.78f)
+				: rgba(LauncherPalette::kTextPrimary, alpha * 0.26f);
+			dl->AddLine(ImVec2(anchor.x, stemBot), ImVec2(anchor.x, stemTop), stemCol, vis.sprintLocked ? 2.2f : 1.5f);
+		}
 		const ImU32 lFill = vis.sprintLocked
 			? rgba(pal.accent, alpha * 0.92f)
 			: rgba(LauncherPalette::kGlassDark, alpha * 0.62f);

@@ -139,6 +139,11 @@ public:
 	static constexpr int kMaxPointers = 10;
 	static constexpr uint64_t kMinKeyPulseMs = 110;      // Guarantees >=1 SA-MP sync packet (40ms/100ms)
 	static constexpr uint64_t kAltShortTapMaxMs = 220;   // Tap shorter than this toggles smart ALT latch
+	static constexpr float kFloatingJoyMaxXFrac = TouchHudPrefs::kDefaultJoystickZoneWidth; // Default left 25%; customizable [15%..50%] in /hudedit
+	static constexpr float kFloatingJoyMinYFrac = 0.28f;
+	static constexpr float kSprintLockVisualMult = 1.58f;  // Sprint-lock badge center distance above joystick anchor (in joystick radii)
+	static constexpr float kSprintLockTriggerMult = 1.50f; // Deliberate upward pull threshold to avoid accidental sprint lock
+	static constexpr float kSprintLockMaxDxMult = 0.50f;   // Horizontal corridor width around straight-up pull
 
 	struct VisualState {
 		bool joystickActive = false;
@@ -240,6 +245,12 @@ public:
 	const TouchHudLayout& layout() const { return m_layout; }
 	TouchHudLayout& mutableLayout() { return m_layout; }
 
+	float floatingJoystickMaxXFrac() const
+	{
+		return std::clamp(m_layout.prefs.joystickZoneWidth,
+			TouchHudPrefs::kMinJoystickZoneWidth, TouchHudPrefs::kMaxJoystickZoneWidth);
+	}
+
 	void setCapabilities(const ContextCapabilities& caps, uint64_t nowMs)
 	{
 		if (caps.context != m_caps.context) {
@@ -249,6 +260,9 @@ public:
 			if (caps.context == HudContext::Hidden) {
 				m_sprintLocked = false;
 				m_altLatched = false;
+				m_pendingTapMask = 0;
+				m_pendingSyncLR = 0;
+				m_pendingSyncUD = 0;
 				m_syncPulseLR = 0;
 				m_syncPulseUD = 0;
 				m_syncPulseUntilMsLR = 0;
@@ -549,7 +563,7 @@ public:
 				const ScreenCircle jc = controlCircle(joyId);
 				const bool hitFixed = jc.contains(x, y, unit() * 0.025f);
 				const bool hitFloatingZone = (m_layout.prefs.joystickMode == JoystickMode::Floating)
-					&& (x < m_screenW * 0.44f) && (y > m_screenH * 0.28f);
+					&& (x < m_screenW * floatingJoystickMaxXFrac()) && (y > m_screenH * kFloatingJoyMinYFrac);
 				if (hitFixed || hitFloatingZone) {
 					slot->kind = BindKind::Control;
 					slot->controlId = joyId;
@@ -634,6 +648,10 @@ public:
 		m_joyLR = 0;
 		m_joyUD = 0;
 		m_sprintLocked = false;
+		m_altLatched = false;
+		m_pendingTapMask = 0;
+		m_pendingSyncLR = 0;
+		m_pendingSyncUD = 0;
 		m_syncPulseLR = 0;
 		m_syncPulseUD = 0;
 		m_syncPulseUntilMsLR = 0;
@@ -662,6 +680,8 @@ public:
 			|| m_caps.context == HudContext::InVehiclePassenger
 			|| m_caps.context == HudContext::Aircraft);
 
+		int16_t customDirLR = 0;
+		int16_t customDirUD = 0;
 		for (const auto& p : m_pointers) {
 			if (!p.active) continue;
 			if (p.kind == BindKind::Control) {
@@ -776,12 +796,17 @@ public:
 			else if (p.kind == BindKind::CustomButton && p.customIndex < kMaxCustomButtons) {
 				const auto& b = m_layout.customButtons[p.customIndex];
 				if (b.actionType == CustomActionType::KeyCombo) {
-					heldMask |= b.keyMask;
+					heldMask |= (b.keyMask & kSampKeyMaskAll);
 					if (b.keyMask & keyBit(SampKey::Walk)) out.slowWalkHeld = true;
+					if (b.keyMask & keyBit(SampKey::Sprint)) out.sprintHeld = true;
 					if (b.keyMask & keyBit(SampKey::Fire)) out.fireHeld = true;
 					if (b.keyMask & keyBit(SampKey::Handbrake)) { out.aimHeld = true; out.handbrakeHeld = true; }
 					if (b.keyMask & keyBit(SampKey::LookLeft)) out.lookLeftHeld = true;
 					if (b.keyMask & keyBit(SampKey::LookRight)) out.lookRightHeld = true;
+					if (b.keyMask & kComboDirUp)    customDirUD = static_cast<int16_t>(std::clamp<int>(customDirUD - 128, -128, 128));
+					if (b.keyMask & kComboDirDown)  customDirUD = static_cast<int16_t>(std::clamp<int>(customDirUD + 128, -128, 128));
+					if (b.keyMask & kComboDirLeft)  customDirLR = static_cast<int16_t>(std::clamp<int>(customDirLR - 128, -128, 128));
+					if (b.keyMask & kComboDirRight) customDirLR = static_cast<int16_t>(std::clamp<int>(customDirLR + 128, -128, 128));
 				}
 			}
 		}
@@ -798,15 +823,22 @@ public:
 			out.sprintHeld = true;
 		}
 
-		// Merge min-pulse latches so fast taps always reach >= 1 SA-MP sync packet!
-		uint32_t pulseMask = 0;
+		// Merge min-pulse latches + frame-rate-independent pending tap bits so fast taps
+		// ALWAYS reach >= 1 GameMain logic frame AND >= 110ms for SA-MP sync packets even
+		// if a single slow frame exceeds kMinKeyPulseMs!
+		const uint32_t pendingTap = m_pendingTapMask;
+		m_pendingTapMask = 0;
+		uint32_t pulseMask = pendingTap;
 		for (size_t i = 0; i < static_cast<size_t>(SampKey::Count); ++i) {
+			if ((pendingTap & (1u << i)) != 0u && m_keyPulseUntilMs[i] < nowMs + 45u) {
+				m_keyPulseUntilMs[i] = nowMs + kMinKeyPulseMs;
+			}
 			if (nowMs < m_keyPulseUntilMs[i]) {
 				pulseMask |= (1u << i);
 			}
 		}
 
-		out.activeKeyMask = heldMask | pulseMask;
+		out.activeKeyMask = (heldMask | pulseMask) & kSampKeyMaskAll;
 
 		// Look behind = holding BOTH Q (LookLeft) and E (LookRight) simultaneously (SA-MP bitmask 320)
 		if ((out.activeKeyMask & (keyBit(SampKey::LookLeft) | keyBit(SampKey::LookRight)))
@@ -828,6 +860,11 @@ public:
 				out.moveLR = 0;
 				out.moveUD = -128; // Auto-run forward!
 			}
+			if (customDirLR != 0 || customDirUD != 0) {
+				out.stickTouched = true;
+				if (customDirLR != 0) out.moveLR = customDirLR;
+				if (customDirUD != 0) out.moveUD = customDirUD;
+			}
 			rawSyncLR = out.moveLR;
 			rawSyncUD = out.moveUD;
 		}
@@ -837,6 +874,8 @@ public:
 				rawSyncLR = m_joyLR;
 				rawSyncUD = m_joyUD;
 			}
+			if (customDirLR != 0) rawSyncLR = customDirLR;
+			if (customDirUD != 0) rawSyncUD = customDirUD;
 		}
 		else {
 			if (m_joyActive && m_layout.prefs.vehicleSteering == VehicleSteeringMode::Joystick) {
@@ -844,19 +883,36 @@ public:
 				out.vehSteerLR = m_joyLR;
 				out.vehSteerUD = m_joyUD;
 			}
+			if (customDirLR != 0 || customDirUD != 0) {
+				out.stickTouched = true;
+				if (customDirLR != 0) out.vehSteerLR = customDirLR;
+				if (customDirUD != 0) out.vehSteerUD = customDirUD;
+			}
 			rawSyncLR = out.vehSteerLR;
 			rawSyncUD = out.vehSteerUD;
 		}
 
-		// Quantize directional intent to PC SA-MP {-128, 0, +128} with 110ms flick-pulse protection
+		// Quantize directional intent to PC SA-MP {-128, 0, +128} with 110ms + sticky flick-pulse protection
 		int16_t qLR = 0;
 		int16_t qUD = 0;
 		quantizeJoystickToPcSamp(rawSyncLR, rawSyncUD, qLR, qUD);
+
+		const int16_t pendingLR = m_pendingSyncLR;
+		const int16_t pendingUD = m_pendingSyncUD;
+		m_pendingSyncLR = 0;
+		m_pendingSyncUD = 0;
 
 		if (qLR != 0) {
 			m_syncPulseLR = qLR;
 			m_syncPulseUntilMsLR = std::max(m_syncPulseUntilMsLR, nowMs + kMinKeyPulseMs);
 			out.syncLR = qLR;
+		}
+		else if (pendingLR != 0) {
+			m_syncPulseLR = pendingLR;
+			if (m_syncPulseUntilMsLR < nowMs + 45u) {
+				m_syncPulseUntilMsLR = nowMs + kMinKeyPulseMs;
+			}
+			out.syncLR = pendingLR;
 		}
 		else if (nowMs < m_syncPulseUntilMsLR) {
 			out.syncLR = m_syncPulseLR;
@@ -870,6 +926,13 @@ public:
 			m_syncPulseUD = qUD;
 			m_syncPulseUntilMsUD = std::max(m_syncPulseUntilMsUD, nowMs + kMinKeyPulseMs);
 			out.syncUD = qUD;
+		}
+		else if (pendingUD != 0) {
+			m_syncPulseUD = pendingUD;
+			if (m_syncPulseUntilMsUD < nowMs + 45u) {
+				m_syncPulseUntilMsUD = nowMs + kMinKeyPulseMs;
+			}
+			out.syncUD = pendingUD;
 		}
 		else if (nowMs < m_syncPulseUntilMsUD) {
 			out.syncUD = m_syncPulseUD;
@@ -1015,13 +1078,16 @@ private:
 	void latchPulse(SampKey k, uint64_t nowMs, uint64_t durMs = kMinKeyPulseMs)
 	{
 		const size_t idx = static_cast<size_t>(k);
+		m_pendingTapMask |= (1u << idx);
 		m_keyPulseUntilMs[idx] = std::max(m_keyPulseUntilMs[idx], nowMs + durMs);
 	}
 
 	void latchPulseMask(uint32_t mask, uint64_t nowMs, uint64_t durMs = kMinKeyPulseMs)
 	{
+		const uint32_t validMask = mask & kSampKeyMaskAll;
+		m_pendingTapMask |= validMask;
 		for (size_t i = 0; i < static_cast<size_t>(SampKey::Count); ++i) {
-			if (mask & (1u << i)) {
+			if (validMask & (1u << i)) {
 				m_keyPulseUntilMs[i] = std::max(m_keyPulseUntilMs[i], nowMs + durMs);
 			}
 		}
@@ -1270,6 +1336,21 @@ private:
 			if (b.keyMask & keyBit(SampKey::Crouch)) m_edgeCrouch = true;
 			if (b.keyMask & keyBit(SampKey::SecondaryAttack)) m_edgeInteractF = true;
 			if (b.keyMask & keyBit(SampKey::Submission)) m_edgeSubmission2 = true;
+
+			const int16_t dirLR = static_cast<int16_t>(((b.keyMask & kComboDirRight) ? 128 : 0)
+				- ((b.keyMask & kComboDirLeft) ? 128 : 0));
+			const int16_t dirUD = static_cast<int16_t>(((b.keyMask & kComboDirDown) ? 128 : 0)
+				- ((b.keyMask & kComboDirUp) ? 128 : 0));
+			if (dirLR != 0) {
+				m_pendingSyncLR = dirLR;
+				m_syncPulseLR = dirLR;
+				m_syncPulseUntilMsLR = std::max(m_syncPulseUntilMsLR, nowMs + kMinKeyPulseMs + 20);
+			}
+			if (dirUD != 0) {
+				m_pendingSyncUD = dirUD;
+				m_syncPulseUD = dirUD;
+				m_syncPulseUntilMsUD = std::max(m_syncPulseUntilMsUD, nowMs + kMinKeyPulseMs + 20);
+			}
 		}
 		else if (b.actionType == CustomActionType::ChatCommand && b.command[0] != '\0') {
 			if (m_pendingCommands.size() < 4) {
@@ -1285,10 +1366,14 @@ private:
 		const float dy = y - m_joyAnchorY;
 		const float dist = std::hypot(dx, dy);
 
-		// Clamp visual knob to joystick ring (or slightly above for sprint lock)
-		const float visualClamp = (joyId == ControlId::Joystick && m_layout.prefs.autoSprintLock)
-			? (radius * 1.45f)
-			: radius;
+		// Clamp visual knob to joystick ring; extend smoothly upward only along the sprint-lock corridor
+		float visualClamp = radius;
+		if (joyId == ControlId::Joystick && m_caps.context != HudContext::Spectating
+			&& m_layout.prefs.autoSprintLock && dist > 1e-4f && dy < 0.0f) {
+			const float upAlign = (-dy) / dist; // 1.0 = straight up, 0.707 = 45 deg diagonal
+			const float corridor = std::clamp((upAlign - 0.72f) / 0.22f, 0.0f, 1.0f);
+			visualClamp = radius * (1.0f + (kSprintLockVisualMult - 1.0f) * corridor);
+		}
 		if (dist > visualClamp && dist > 1e-4f) {
 			m_joyKnobX = m_joyAnchorX + (dx / dist) * visualClamp;
 			m_joyKnobY = m_joyAnchorY + (dy / dist) * visualClamp;
@@ -1319,17 +1404,19 @@ private:
 		int16_t qUD = 0;
 		quantizeJoystickToPcSamp(m_joyLR, m_joyUD, qLR, qUD);
 		if (qLR != 0) {
+			m_pendingSyncLR = qLR;
 			m_syncPulseLR = qLR;
 			m_syncPulseUntilMsLR = std::max(m_syncPulseUntilMsLR, nowMs + kMinKeyPulseMs);
 		}
 		if (qUD != 0) {
+			m_pendingSyncUD = qUD;
 			m_syncPulseUD = qUD;
 			m_syncPulseUntilMsUD = std::max(m_syncPulseUntilMsUD, nowMs + kMinKeyPulseMs);
 		}
 
-		// PUBG auto-sprint lock: push straight up beyond 1.25x joystick radius
+		// PUBG auto-sprint lock: deliberate straight-up pull into the raised sprint-lock badge
 		if (joyId == ControlId::Joystick && m_caps.context != HudContext::Spectating && m_layout.prefs.autoSprintLock) {
-			if (dy < -radius * 1.25f && std::fabs(dx) < radius * 0.55f) {
+			if (dy < -radius * kSprintLockTriggerMult && std::fabs(dx) < radius * kSprintLockMaxDxMult) {
 				m_sprintLocked = true;
 			}
 			else if (dy > -radius * 0.55f) {
@@ -1400,6 +1487,7 @@ private:
 
 	std::array<PointerSlot, kMaxPointers> m_pointers{};
 	std::array<uint64_t, static_cast<size_t>(SampKey::Count)> m_keyPulseUntilMs{};
+	uint32_t m_pendingTapMask = 0;
 
 	// Joystick live state
 	bool m_joyActive = false;
@@ -1410,6 +1498,8 @@ private:
 	int16_t m_joyLR = 0;
 	int16_t m_joyUD = 0;
 	bool m_sprintLocked = false;
+	int16_t m_pendingSyncLR = 0;
+	int16_t m_pendingSyncUD = 0;
 	int16_t m_syncPulseLR = 0;
 	int16_t m_syncPulseUD = 0;
 	uint64_t m_syncPulseUntilMsLR = 0;

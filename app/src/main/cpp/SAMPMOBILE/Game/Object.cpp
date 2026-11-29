@@ -113,13 +113,13 @@ CObject::CObject(int iModel, sa::CVector vecPos, sa::CVector vecRot, float fDraw
 			iModel = slot;
 		} else {
 			const int32_t fallback = artwork::ArtworkManager::instance().resolveFallbackObjectModel(iModel);
-			spdlog::warn("CObject::CObject: custom object {} not ready/failed, using fallback {}", iModel, fallback);
+			spdlog::debug("CObject::CObject: custom object {} queued/fallback {}", iModel, fallback);
 			iModel = fallback;
 		}
 	}
 
-	if (!IsValidModel(iModel)) {
-		spdlog::info("Object model {} is invalid, using default model.", iModel);
+	if (!IsValidObjectModel(iModel)) {
+		spdlog::warn("CObject::CObject: model {} is not a valid object model (e.g. CJ/ped/vehicle/invalid), using default model 18631.", iModel);
 		iModel = 18631;
 	}
 
@@ -883,7 +883,7 @@ bool CObject::SwapGtaModel(int iNewGtaModel)
 
 	// Failure recovery: never leave a half-dead CObject with m_entity == nullptr.
 	if (!swapped) {
-		const int recoveryModel = (!artwork::isInternalCustomSlot(oldModel) && IsValidModel(oldModel))
+		const int recoveryModel = (!artwork::isInternalCustomSlot(oldModel) && IsValidObjectModel(oldModel))
 			? oldModel : artwork::kFallbackObjectModelId;
 		spdlog::error("CObject::SwapGtaModel: create_object failed (serverModel={}, newModel={}); recovering with model {}",
 			m_iServerModel, iNewGtaModel, recoveryModel);

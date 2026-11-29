@@ -34,6 +34,10 @@ void clearHardwareKeys();
 // In-game live HUD editor control (GameMain / any thread via openEditor)
 void openEditor();
 void closeEditor(bool saveChanges);
+bool isEditorAwaitingTextInput();
+bool consumeEditorTextInput(const std::string& utf8Text);
+void cancelEditorTextInput();
+bool consumePendingHideEditorKeyboard();
 
 // Per-logic-frame engine update (called inside CTouchInterface::Clear hook on GameMain)
 void stepGameFrame();

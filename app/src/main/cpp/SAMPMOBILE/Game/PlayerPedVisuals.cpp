@@ -6,6 +6,7 @@
 #include "Scripting.h"
 #include "Util.h"
 #include "PlayerContextScope.h"
+#include "Artwork/ArtworkManager.h"
 #include "Engine/Symbols.h"
 #include "RenderWare/rphanim.h"
 #include "../Net/NetGame.h"
@@ -307,6 +308,24 @@ void CPlayerPed::SetAttachedObject(int index, NEW_ATTACHED_OBJECT* pNewAttachedO
 					}
 
 					memcpy(&m_attachedObjects[index].info, pNewAttachedObject, sizeof(NEW_ATTACHED_OBJECT));
+
+					// Never spawn a ped (e.g. model 0 CJ) or vehicle model as a player-attached
+					// object: without an RpHAnimHierarchy it collapses into a crumpled ball on the bone.
+					if (artwork::isCustomObjectId(pNewAttachedObject->iModel)) {
+						if (artwork::ArtworkManager::instance().ensureCustomObjectLoaded(pNewAttachedObject->iModel) < 0) {
+							// Custom model is still downloading or pre-decoding off-thread; keep the
+							// slot metadata pending so refreshCustomPedAssets attaches it once ready
+							// without ever sticking a fallback cube/CJ onto the player's body.
+							m_attachedObjects[index].object = nullptr;
+							m_attachedObjects[index].slotUsed = true;
+							return;
+						}
+					} else if (!IsValidObjectModel(pNewAttachedObject->iModel)) {
+						spdlog::warn("CPlayerPed::SetAttachedObject: skipping invalid/non-object model {} on slot {} bone {}",
+							pNewAttachedObject->iModel, index, iBoneID);
+						memset(&m_attachedObjects[index].info, 0, sizeof(NEW_ATTACHED_OBJECT));
+						return;
+					}
 
 					RwMatrix matPlayer = m_ped->GetMatrix().ToRwMatrix();
 					auto pNewObject = new CObject(pNewAttachedObject->iModel, {matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z}, pNewAttachedObject->vecRot, 200.0f, true);

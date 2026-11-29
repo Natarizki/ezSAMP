@@ -33,6 +33,7 @@ sa::CBaseModelInfo* GetModelInfoByID(int iModelID);
 uint16_t ModelInfoGetReferenceCount(int iModelID);
 bool IsExistInfoForModel(int iModelID);
 bool IsValidModel(int iModelID);
+bool IsValidObjectModel(int iModelID);
 bool IsValidPedModel(uint modelID);
 int ResolveEffectivePedSkin(int baseSkin, int customSkin);
 uint EnsureValidPedModelPrototype(uint uiModel);

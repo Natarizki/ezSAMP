@@ -334,6 +334,11 @@ void ImGuiWrapper::renderDrawData(ImDrawData* draw_data)
 		vtx_offset += cmd_list->VtxBuffer.Size;
 	}
 
+	// Mobile libGTASA's _rwOpenGLSetRenderStateNoExtras ignores RwTexture::filterAddressing
+	// and applies the global rwRENDERSTATETEXTUREADDRESS state to every bound 3D texture,
+	// while RenderScene() never resets it. Leaving CLAMP here forces GL_CLAMP_TO_EDGE on
+	// all tiled 3D ground/building/0.3.DL textures on the next frame!
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*) rwTEXTUREADDRESSWRAP);
 }
 
 bool ImGuiWrapper::createFontTexture()

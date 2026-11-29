@@ -19,6 +19,8 @@ def releaseStoreFile = releaseStorePath ? file(releaseStorePath) : null
 def hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists()
 def gamedataManifestUrl = (localProps.getProperty("SAMP_GAMEDATA_MANIFEST")
         ?: System.getenv("SAMP_GAMEDATA_MANIFEST") ?: "").trim()
+def appUpdateManifestUrl = (localProps.getProperty("SAMP_UPDATE_MANIFEST")
+        ?: System.getenv("SAMP_UPDATE_MANIFEST") ?: "").trim()
 
 // Optional bundled-data packaging (tools/packaging/build_bundled_apk.py):
 // points at a prepared assets overlay containing gamedata/bundle.gdz + bundle.json,
@@ -63,6 +65,7 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField "String", "GAMEDATA_MANIFEST_URL", "\"${gamedataManifestUrl.replace('\\', '\\\\').replace('\"', '\\\"')}\""
+        buildConfigField "String", "APP_UPDATE_MANIFEST_URL", "\"${appUpdateManifestUrl.replace('\\', '\\\\').replace('\"', '\\\"')}\""
 
         ndkVersion "25.1.8937393"
 

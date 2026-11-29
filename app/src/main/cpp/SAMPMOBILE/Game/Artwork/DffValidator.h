@@ -57,6 +57,10 @@ bool prepareColBodyForEngine(const uint8_t* colData, size_t colLen,
 // Validates a PC GTA:SA RenderWare .dff file for structural integrity and safety.
 // When extractAndStripCol is true, extracts any embedded COL1/2/3/4 chunk (0x0253F2FF or
 // 0x0253F2FA) into result.embeddedCol and builds result.sanitizedDff with those chunks removed.
-DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size, bool extractAndStripCol = true);
+// When stripSkinPlg is true (static CAtomicModelInfo objects, NOT rigged CPedModelInfo skins),
+// also strips SkinPLG (0x0116) from geometry extensions so mobile openglSkinAllInOneAtomicInstanceCB
+// never dereferences a null RpHAnimHierarchy when rendering static custom objects.
+DffValidationResult validateAndPrepareDff(const uint8_t* data, size_t size,
+	bool extractAndStripCol = true, bool stripSkinPlg = false);
 
 } // namespace artwork

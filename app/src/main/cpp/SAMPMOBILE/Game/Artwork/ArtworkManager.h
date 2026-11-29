@@ -74,7 +74,7 @@ public:
 	int32_t resolveFallbackObjectModel(int32_t serverModelId) const;
 	int32_t resolveFallbackSkinModel(int32_t serverSkinId) const;
 
-	// Engine-facing resolution & loading (delegated to ArtworkStore on GameMain).
+	// Engine-facing resolution & loading (delegated directly to ArtworkStore on GameMain).
 	int32_t ensureCustomSkinLoaded(int32_t serverSkinId);
 	int32_t ensureCustomObjectLoaded(int32_t serverModelId);
 	int32_t resolveInternalSlot(int32_t serverModelId) const;

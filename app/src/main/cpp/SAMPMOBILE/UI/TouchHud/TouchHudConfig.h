@@ -42,6 +42,45 @@ constexpr uint32_t keyBit(SampKey k)
 	return 1u << static_cast<uint8_t>(k);
 }
 
+// Standard 18 SA-MP key bits occupy [0..17].
+constexpr uint32_t kSampKeyMaskAll = (1u << static_cast<uint8_t>(SampKey::Count)) - 1u;
+
+// PC directional keys (W/S/A/D) for Custom KeyCombo buttons live in high bits [24..27]
+// of CustomButtonSlot::keyMask so existing JSON layouts stay 100% backwards-compatible.
+constexpr uint32_t kComboDirUp        = 1u << 24; // W / Up    (ud = -128)
+constexpr uint32_t kComboDirDown      = 1u << 25; // S / Down  (ud = +128)
+constexpr uint32_t kComboDirLeft      = 1u << 26; // A / Left  (lr = -128)
+constexpr uint32_t kComboDirRight     = 1u << 27; // D / Right (lr = +128)
+constexpr uint32_t kComboDirMaskAll   = kComboDirUp | kComboDirDown | kComboDirLeft | kComboDirRight;
+constexpr uint32_t kComboValidMaskAll = kSampKeyMaskAll | kComboDirMaskAll;
+constexpr uint32_t kMaxCustomComboKeys = 3u;
+
+inline uint32_t countComboKeys(uint32_t keyMask)
+{
+	uint32_t m = keyMask & kComboValidMaskAll;
+	uint32_t count = 0u;
+	while (m != 0u) {
+		m &= (m - 1u);
+		++count;
+	}
+	return count;
+}
+
+inline uint32_t sanitizeComboMask(uint32_t keyMask)
+{
+	uint32_t m = keyMask & kComboValidMaskAll;
+	uint32_t kept = 0u;
+	uint32_t count = 0u;
+	for (uint32_t bit = 0u; bit < 32u && count < kMaxCustomComboKeys; ++bit) {
+		const uint32_t b = 1u << bit;
+		if ((m & b) != 0u) {
+			kept |= b;
+			++count;
+		}
+	}
+	return kept;
+}
+
 enum class ControlId : uint8_t {
 	// --- On-Foot page ---
 	Joystick = 0,
@@ -131,7 +170,7 @@ enum class AimMode : uint8_t {
 };
 
 enum class JoystickMode : uint8_t {
-	Floating = 0, // PUBG-style dynamic anchor on left half
+	Floating = 0, // PUBG-style dynamic anchor on left activation zone (default 25%, draggable in /hudedit)
 	Fixed    = 1,
 };
 
@@ -189,22 +228,70 @@ struct CustomButtonSlot {
 	char label[24] = {};
 	char command[64] = {};
 
+	static void copyUtf8Safe(char* dst, size_t dstCap, std::string_view s)
+	{
+		if (dstCap == 0) return;
+		size_t n = std::min(s.size(), dstCap - 1);
+		// Avoid slicing in the middle of a multi-byte UTF-8 sequence
+		while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0u) == 0x80u) {
+			--n;
+		}
+		if (n > 0) std::memcpy(dst, s.data(), n);
+		dst[n] = '\0';
+	}
+
 	void setLabel(std::string_view s)
 	{
-		const size_t n = std::min(s.size(), sizeof(label) - 1);
-		if (n > 0) std::memcpy(label, s.data(), n);
-		label[n] = '\0';
+		copyUtf8Safe(label, sizeof(label), s);
 	}
 
 	void setCommand(std::string_view s)
 	{
-		const size_t n = std::min(s.size(), sizeof(command) - 1);
-		if (n > 0) std::memcpy(command, s.data(), n);
-		command[n] = '\0';
+		copyUtf8Safe(command, sizeof(command), s);
 	}
 };
 
+inline std::string buildComboLabel(uint32_t keyMask)
+{
+	struct BitShort { uint32_t bit; const char* tag; };
+	constexpr BitShort kOrder[] = {
+		{keyBit(SampKey::Walk),            "ALT"},
+		{kComboDirUp,                      "W"},
+		{kComboDirDown,                    "S"},
+		{kComboDirLeft,                    "A"},
+		{kComboDirRight,                   "D"},
+		{keyBit(SampKey::Yes),             "Y"},
+		{keyBit(SampKey::No),              "N"},
+		{keyBit(SampKey::CtrlBack),        "H"},
+		{keyBit(SampKey::SecondaryAttack), "F"},
+		{keyBit(SampKey::Action),          "TAB"},
+		{keyBit(SampKey::Sprint),          "RUN"},
+		{keyBit(SampKey::Jump),            "JMP"},
+		{keyBit(SampKey::Crouch),          "C"},
+		{keyBit(SampKey::Fire),            "FIRE"},
+		{keyBit(SampKey::Handbrake),       "AIM"},
+		{keyBit(SampKey::Submission),      "2"},
+		{keyBit(SampKey::LookLeft),        "Q"},
+		{keyBit(SampKey::LookRight),       "E"},
+		{keyBit(SampKey::AnalogUp),        "N8"},
+		{keyBit(SampKey::AnalogDown),      "N2"},
+		{keyBit(SampKey::AnalogLeft),      "N4"},
+		{keyBit(SampKey::AnalogRight),     "N6"},
+	};
+	std::string out;
+	for (const auto& item : kOrder) {
+		if ((keyMask & item.bit) == 0u) continue;
+		if (!out.empty()) out.push_back('+');
+		out.append(item.tag);
+	}
+	return out.empty() ? std::string("KEY") : out;
+}
+
 struct TouchHudPrefs {
+	static constexpr float kDefaultJoystickZoneWidth = 0.25f;
+	static constexpr float kMinJoystickZoneWidth = 0.15f;
+	static constexpr float kMaxJoystickZoneWidth = 0.50f;
+
 	AimMode aimMode = AimMode::Toggle;
 	JoystickMode joystickMode = JoystickMode::Floating;
 	bool autoSprintLock = true;
@@ -217,10 +304,11 @@ struct TouchHudPrefs {
 	bool showPassengerAlways = false;
 	float globalOpacity = 0.82f; // [0.20 .. 1.00]
 	float lookSensitivity = 1.0f;// [0.25 .. 3.00]
+	float joystickZoneWidth = kDefaultJoystickZoneWidth; // [0.15 .. 0.50] fraction of screen width
 };
 
 struct TouchHudLayout {
-	static constexpr int kSchemaVersion = 3;
+	static constexpr int kSchemaVersion = 5;
 
 	PresetId activePreset = PresetId::RoleplayHeavy;
 	TouchHudPrefs prefs{};
@@ -234,6 +322,8 @@ struct TouchHudLayout {
 	{
 		prefs.globalOpacity = std::clamp(prefs.globalOpacity, 0.20f, 1.0f);
 		prefs.lookSensitivity = std::clamp(prefs.lookSensitivity, 0.25f, 3.0f);
+		prefs.joystickZoneWidth = std::clamp(prefs.joystickZoneWidth,
+			TouchHudPrefs::kMinJoystickZoneWidth, TouchHudPrefs::kMaxJoystickZoneWidth);
 		for (auto& c : controls) {
 			c.cx = std::clamp(c.cx, 0.03f, 0.97f);
 			c.cy = std::clamp(c.cy, 0.05f, 0.95f);
@@ -247,6 +337,7 @@ struct TouchHudLayout {
 			b.opacity = std::clamp(b.opacity, 0.15f, 1.00f);
 			b.contextMask &= kCtxBoth;
 			if (b.contextMask == 0) b.contextMask = kCtxOnFoot;
+			b.keyMask = sanitizeComboMask(b.keyMask);
 			b.label[sizeof(b.label) - 1] = '\0';
 			b.command[sizeof(b.command) - 1] = '\0';
 		}
@@ -256,7 +347,7 @@ struct TouchHudLayout {
 inline void applyCommonBasePlacements(TouchHudLayout& L)
 {
 	// On-foot PUBG tactical arc (keeps top-left Radar/Chat and top-right GTA Weapon HUD clear)
-	L.ctrl(ControlId::Joystick)      = {0.14f, 0.74f, 1.00f, 0.78f, true};
+	L.ctrl(ControlId::Joystick)      = {0.14f, 0.74f, 1.35f, 0.78f, true};
 	L.ctrl(ControlId::FireRight)     = {0.83f, 0.72f, 1.18f, 0.88f, true};
 	L.ctrl(ControlId::FireLeft)      = {0.10f, 0.45f, 0.96f, 0.80f, true};
 	L.ctrl(ControlId::Aim)           = {0.92f, 0.52f, 1.00f, 0.86f, true};
@@ -273,7 +364,7 @@ inline void applyCommonBasePlacements(TouchHudLayout& L)
 	// In-vehicle controls (default left joystick + left side-look/yaw + right pedals/weapons)
 	L.ctrl(ControlId::VehSteerLeft)   = {0.08f, 0.77f, 1.04f, 0.84f, true};
 	L.ctrl(ControlId::VehSteerRight)  = {0.22f, 0.77f, 1.04f, 0.84f, true};
-	L.ctrl(ControlId::VehJoystick)    = {0.15f, 0.76f, 1.00f, 0.78f, true};
+	L.ctrl(ControlId::VehJoystick)    = {0.15f, 0.76f, 1.35f, 0.78f, true};
 	L.ctrl(ControlId::VehAccel)       = {0.91f, 0.72f, 1.15f, 0.88f, true};
 	L.ctrl(ControlId::VehBrake)       = {0.80f, 0.78f, 1.00f, 0.86f, true};
 	L.ctrl(ControlId::VehHandbrake)   = {0.91f, 0.52f, 0.92f, 0.86f, true};
@@ -639,7 +730,8 @@ inline std::string serializeLayoutJson(const TouchHudLayout& L)
 	out += std::string("    \"rp_strip_expanded\": ") + (L.prefs.rpStripExpanded ? "true" : "false") + ",\n";
 	out += std::string("    \"show_passenger_always\": ") + (L.prefs.showPassengerAlways ? "true" : "false") + ",\n";
 	out += "    \"global_opacity\": "; detail::appendFloat(out, L.prefs.globalOpacity); out += ",\n";
-	out += "    \"look_sensitivity\": "; detail::appendFloat(out, L.prefs.lookSensitivity); out += "\n";
+	out += "    \"look_sensitivity\": "; detail::appendFloat(out, L.prefs.lookSensitivity); out += ",\n";
+	out += "    \"joystick_zone_width\": "; detail::appendFloat(out, L.prefs.joystickZoneWidth); out += "\n";
 	out += "  },\n";
 
 	out += "  \"controls\": {\n";
@@ -759,6 +851,9 @@ inline bool deserializeLayoutJson(std::string_view json, TouchHudLayout& out)
 					else if (pk == "look_sensitivity") {
 						if (!cur.readFloat(parsed.prefs.lookSensitivity)) return false;
 					}
+					else if (pk == "joystick_zone_width") {
+						if (!cur.readFloat(parsed.prefs.joystickZoneWidth)) return false;
+					}
 					else {
 						if (!cur.skipValue()) return false;
 					}
@@ -828,6 +923,19 @@ inline bool deserializeLayoutJson(std::string_view json, TouchHudLayout& out)
 			qr.cx = 0.155f;
 			qr.cy = 0.47f;
 			qr.scale = 0.84f;
+		}
+	}
+
+	// v3 -> v4 migration: upgrade untouched legacy 1.00x default joystick scales to 1.35x
+	// without overriding players who already customized their joystick size.
+	if (loadedVersion < 4) {
+		auto& joy = parsed.ctrl(ControlId::Joystick);
+		auto& vjoy = parsed.ctrl(ControlId::VehJoystick);
+		if (std::fabs(joy.scale - 1.00f) < 0.015f) {
+			joy.scale = 1.35f;
+		}
+		if (std::fabs(vjoy.scale - 1.00f) < 0.015f) {
+			vjoy.scale = 1.35f;
 		}
 	}
 

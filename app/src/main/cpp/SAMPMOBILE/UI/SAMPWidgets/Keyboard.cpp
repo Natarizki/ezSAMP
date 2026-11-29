@@ -1,6 +1,7 @@
 #include "Keyboard.h"
 #include "../UI.h"
 #include "../UISettings.h"
+#include "../TouchHud/TouchHud.h"
 #include "../../Client.h"
 #include "../../Game/Game.h"
 #include "../../Java/Java.h"
@@ -143,6 +144,11 @@ void Keyboard::hide()
 void Keyboard::send()
 {
 	const std::string input = this->input()->inputString();
+
+	if (TouchHud::consumeEditorTextInput(input)) {
+		this->hide();
+		return;
+	}
 
 	m_history->add(input);
 	if (m_caller) m_caller->keyboardEvent(input);

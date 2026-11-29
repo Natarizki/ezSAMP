@@ -9,6 +9,7 @@
 #include "Game/Artwork/Lzma1Decoder.h"
 #include "Game/Artwork/TxdParser.h"
 
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -885,6 +886,96 @@ static void testDffValidatorAndColExtraction()
 		auto resMixedReval = validateAndPrepareDff(resMixed.sanitizedDff.data(), resMixed.sanitizedDff.size(), true);
 		CHECK(resMixedReval.ok);
 		CHECK(resMixedReval.sanitizedDff.empty());
+	}
+
+	// 6. SkinPLG (0x0116) stripping for static custom objects (stripSkinPlg=true) vs preservation for skins (false)
+	{
+		// Build minimal valid SkinPLG payload for 3 verts, 1 bone (4 + 1 + 3*20 + 1*64 = 129B)
+		std::vector<uint8_t> skinBody;
+		skinBody.push_back(1u); // boneCount = 1
+		skinBody.push_back(1u); // usedBoneCount = 1
+		skinBody.push_back(1u); // maxWeightsPerVertex = 1
+		skinBody.push_back(0u); // pad
+		skinBody.push_back(0u); // usedBones[0] = 0
+		skinBody.insert(skinBody.end(), 3u * 20u + 64u, 0u);
+		auto skinChunk = wrapChunk(0x0116u, skinBody);
+
+		// Combine SkinPLG in geometry extension AND embedded COL3 in clump extension
+		auto dff = buildMinimalDff("rigged_prop", 0x0253F2FFu, 0x334C4F43u, nullptr, &skinChunk);
+
+		// Ped skin path (stripSkinPlg=false): preserves SkinPLG while still stripping COL
+		auto resSkin = validateAndPrepareDff(dff.data(), dff.size(), true, false);
+		CHECK(resSkin.ok);
+		CHECK(resSkin.hasSkinPlg);
+		CHECK(!resSkin.embeddedCol.empty());
+		CHECK(!resSkin.sanitizedDff.empty());
+		auto resSkinReval = validateAndPrepareDff(resSkin.sanitizedDff.data(), resSkin.sanitizedDff.size(), true, false);
+		CHECK(resSkinReval.ok);
+		CHECK(resSkinReval.hasSkinPlg);
+		CHECK(resSkinReval.sanitizedDff.empty());
+
+		// Static object path (stripSkinPlg=true): strips BOTH SkinPLG and COL, updates all ancestor lengths
+		auto resObj = validateAndPrepareDff(dff.data(), dff.size(), true, true);
+		CHECK(resObj.ok);
+		CHECK(resObj.hasSkinPlg);
+		CHECK(!resObj.embeddedCol.empty());
+		CHECK(!resObj.sanitizedDff.empty());
+		auto resObjReval = validateAndPrepareDff(resObj.sanitizedDff.data(), resObj.sanitizedDff.size(), true, true);
+		CHECK(resObjReval.ok);
+		CHECK(!resObjReval.hasSkinPlg);
+		CHECK(!resObjReval.hasEmbeddedColChunk);
+		CHECK(resObjReval.sanitizedDff.empty());
+	}
+
+	// 7. Large-UV connected-component integer normalization (fixes mobile mediump FP16 & int16/512 UV precision at zero GPU cost)
+	{
+		auto dff = buildMinimalDff("terrain_ground", 0, 0);
+		// Locate Geometry Struct (0x0001 inside 0x000F) where format=0x00010004, nTri=1, nVert=3, nMorph=1
+		size_t uvOff = 0;
+		for (size_t i = 0; i + 28u < dff.size(); ++i) {
+			if (dff[i] == 0x04 && dff[i + 1] == 0x00 && dff[i + 2] == 0x01 && dff[i + 3] == 0x00
+				&& dff[i + 4] == 1 && dff[i + 8] == 3 && dff[i + 12] == 1) {
+				uvOff = i + 16u;
+				break;
+			}
+		}
+		CHECK(uvOff > 0);
+		auto writeF = [&](std::vector<uint8_t>& buf, size_t off, float v) {
+			std::memcpy(buf.data() + off, &v, sizeof(v));
+		};
+		auto readF = [&](const std::vector<uint8_t>& buf, size_t off) {
+			float v = 0.0f;
+			std::memcpy(&v, buf.data() + off, sizeof(v));
+			return v;
+		};
+		// Assign large PC world-space tiled UVs (|u| ~ 501, |v| ~ -1062) to the 3 connected vertices
+		writeF(dff, uvOff +  0,  500.25f); writeF(dff, uvOff +  4, -1062.50f);
+		writeF(dff, uvOff +  8,  501.75f); writeF(dff, uvOff + 12, -1061.25f);
+		writeF(dff, uvOff + 16,  501.00f); writeF(dff, uvOff + 20, -1061.75f);
+
+		auto res = validateAndPrepareDff(dff.data(), dff.size(), true, true);
+		CHECK(res.ok);
+		CHECK(!res.sanitizedDff.empty());
+		CHECK_EQ(res.sanitizedDff.size(), dff.size());
+
+		// Expected exact integer shift: trunc((500.25+501.75)/2) = 501.0, trunc((-1062.50-1061.25)/2) = -1061.0
+		const float u0 = readF(res.sanitizedDff, uvOff +  0);
+		const float v0 = readF(res.sanitizedDff, uvOff +  4);
+		const float u1 = readF(res.sanitizedDff, uvOff +  8);
+		const float v1 = readF(res.sanitizedDff, uvOff + 12);
+		const float u2 = readF(res.sanitizedDff, uvOff + 16);
+		const float v2 = readF(res.sanitizedDff, uvOff + 20);
+		CHECK(std::fabs(u0 - (-0.75f)) < 1e-5f);
+		CHECK(std::fabs(v0 - (-1.50f)) < 1e-5f);
+		CHECK(std::fabs(u1 - ( 0.75f)) < 1e-5f);
+		CHECK(std::fabs(v1 - (-0.25f)) < 1e-5f);
+		CHECK(std::fabs(u2 - ( 0.00f)) < 1e-5f);
+		CHECK(std::fabs(v2 - (-0.75f)) < 1e-5f);
+
+		// Idempotence: re-validating the normalized DFF produces zero changes!
+		auto resReval = validateAndPrepareDff(res.sanitizedDff.data(), res.sanitizedDff.size(), true, true);
+		CHECK(resReval.ok);
+		CHECK(resReval.sanitizedDff.empty());
 	}
 }
 

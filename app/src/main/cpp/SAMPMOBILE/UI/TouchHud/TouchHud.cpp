@@ -32,6 +32,7 @@
 #include "../SAMPWidgets/Spawn.h"
 #include "../SAMPWidgets/SplashScreen.h"
 #include "../SAMPWidgets/VoiceButton.h"
+#include <encoding.h>
 
 #include <spdlog/spdlog.h>
 
@@ -691,8 +692,15 @@ void openEditor()
 
 void closeEditor(bool saveChanges)
 {
+	cancelEditorTextInput();
 	if (saveChanges) {
 		saveLayout();
+	}
+	{
+		std::lock_guard<std::mutex> lock(g_coreMutex);
+		if (g_initialized) {
+			g_core.onCancelAll(nowSteadyMs());
+		}
 	}
 	g_editorOpen.store(false, std::memory_order_release);
 }
@@ -716,6 +724,10 @@ void applyLayout(const touch_hud::TouchHudLayout& layout, bool persist)
 
 void stepGameFrame()
 {
+	if (consumePendingHideEditorKeyboard() && pUI && pUI->keyboard()) {
+		pUI->keyboard()->hide();
+	}
+
 	// Handle deferred editor open request safely on GameMain thread
 	if (g_pendingOpenEditor.exchange(false, std::memory_order_acq_rel)) {
 		if (pUI && pUI->scoreboard() && pUI->scoreboard()->visible()) {
@@ -999,7 +1011,8 @@ void stepGameFrame()
 
 	for (const auto& cmd : g_frame.pendingCommands) {
 		if (pUI && pUI->chat() && !cmd.empty()) {
-			pUI->chat()->keyboardEvent(cmd);
+			const std::string encoded = Encoding::utf2cp(cmd);
+			pUI->chat()->keyboardEvent(encoded.empty() ? cmd : encoded);
 		}
 	}
 

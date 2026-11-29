@@ -969,8 +969,8 @@ bool ArtworkManager::isTimedObject(int32_t serverModelId, uint8_t& outTimeOn, ui
 int32_t ArtworkManager::resolveFallbackObjectModel(int32_t serverModelId) const
 {
 	const CustomModelRecord* rec = m_manifest.findRecord(serverModelId);
-	if (rec && rec->type == ModelType::Object && rec->baseId >= 0 && rec->baseId < kInternalSlotBegin) {
-		if (IsValidModel(rec->baseId)) {
+	if (rec && rec->type == ModelType::Object && rec->baseId > 0 && rec->baseId < kInternalSlotBegin) {
+		if (IsValidObjectModel(rec->baseId)) {
 			return rec->baseId;
 		}
 	}

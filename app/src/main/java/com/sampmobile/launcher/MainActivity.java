@@ -320,6 +320,9 @@ public class MainActivity extends AppCompatActivity
         // Let the server list settle first; the prompt itself is cheap and gated
         // by both bundle presence and missing core data.
         getWindow().getDecorView().postDelayed(this::maybePromptBundledExtraction, 900);
+        // Silent background APK update probe against open-mp.cn (fails quietly when not yet deployed).
+        getWindow().getDecorView().postDelayed(() ->
+                com.sampmobile.launcher.update.AppUpdateManager.checkSilently(this), 1500);
     }
 
     /**

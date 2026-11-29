@@ -222,7 +222,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
 
     // 帮助与关于
     private TextView tv_help_mods_body, tv_help_faq_body, tv_help_commands;
-    private TextView tv_about_version_line, tv_about_summary;
+    private TextView tv_about_version_line, tv_about_summary, btn_check_update;
 
     ClientSettings settings;
     private boolean updatingWidgets = false;
@@ -534,6 +534,7 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         tv_help_commands = view.findViewById(R.id.tv_help_commands);
         tv_about_version_line = view.findViewById(R.id.tv_about_version_line);
         tv_about_summary = view.findViewById(R.id.tv_about_summary);
+        btn_check_update = view.findViewById(R.id.btn_check_update);
 
         // 文件验证与游戏资源选项卡
         gameDataController.bindViews(view);
@@ -1321,6 +1322,23 @@ public class SettingsPageFragment extends Fragment implements LauncherThemeManag
         tv_about_version_line.setText(String.format(Locale.US,
                 I18n.tr("SA-MP Mobile 移动端联机客户端  ·  版本 v%s"),
                 BuildConfig.VERSION_NAME));
+
+        if (btn_check_update != null) {
+            btn_check_update.setText(I18n.tr("检查更新"));
+            btn_check_update.setOnClickListener(v -> {
+                if (!(getActivity() instanceof androidx.appcompat.app.AppCompatActivity)) return;
+                btn_check_update.setEnabled(false);
+                btn_check_update.setText(I18n.tr("检查中..."));
+                com.sampmobile.launcher.update.AppUpdateManager.checkManually(
+                        (androidx.appcompat.app.AppCompatActivity) getActivity(),
+                        () -> {
+                            if (btn_check_update != null) {
+                                btn_check_update.setEnabled(true);
+                                btn_check_update.setText(I18n.tr("检查更新"));
+                            }
+                        });
+            });
+        }
 
         tv_about_summary.setText(
                 I18n.tr("专为移动端打造的圣安地列斯多人联机启动器与游戏客户端，全面支持 0.3.7 与 0.3.DL 服务器协议，集成原生画质调节、纯净截图库与模块化扩展支持。\n\n")

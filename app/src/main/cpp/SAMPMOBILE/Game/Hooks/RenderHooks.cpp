@@ -224,6 +224,11 @@ static bool s_bInReflectionPass = false;
 
 DECL_HOOK(void, CRenderer_RenderEverythingBarRoads)
 {
+	// Ensure 3D world & 0.3.DL tiled surfaces always bind with GL_REPEAT rather than
+	// any stale CLAMP left by 2D/UI/reflection passes (mobile _rwOpenGLSetRenderStateNoExtras
+	// applies global TEXTUREADDRESS instead of RwTexture::filterAddressing).
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, reinterpret_cast<void *>(static_cast<uintptr_t>(rwTEXTUREADDRESSWRAP)));
+
 	CRenderer_RenderEverythingBarRoads();
 
 	if (!pNetGame)

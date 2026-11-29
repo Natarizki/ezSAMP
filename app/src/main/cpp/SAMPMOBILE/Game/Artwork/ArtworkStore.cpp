@@ -890,8 +890,8 @@ int32_t ArtworkStore::ensureCustomSkinLoaded(ArtworkManifest& manifest, const Ca
 		return -1;
 	}
 
-	// Always strip any unexpected embedded collision chunks from skin DFFs.
-	DffValidationResult validated = validateAndPrepareDff(dffBytes.data(), dffBytes.size(), true);
+	// Always strip any unexpected embedded collision chunks from skin DFFs (preserve SkinPLG!).
+	DffValidationResult validated = validateAndPrepareDff(dffBytes.data(), dffBytes.size(), true, /*stripSkinPlg=*/false);
 	if (!validated.ok) {
 		spdlog::warn("ArtworkStore: invalid skin DFF {}: {}", serverSkinId, validated.error);
 		const bool requeued = cache.invalidateCorrupt && cache.invalidateCorrupt(FileType::Dff, rec->dffCrc);
@@ -1066,7 +1066,7 @@ int32_t ArtworkStore::ensureCustomObjectLoaded(ArtworkManifest& manifest, const 
 		return -1;
 	}
 
-	DffValidationResult validated = validateAndPrepareDff(dffBytes.data(), dffBytes.size(), true);
+	DffValidationResult validated = validateAndPrepareDff(dffBytes.data(), dffBytes.size(), true, /*stripSkinPlg=*/true);
 	if (!validated.ok) {
 		spdlog::warn("ArtworkStore: invalid object DFF {}: {}", serverModelId, validated.error);
 		const bool requeued = cache.invalidateCorrupt && cache.invalidateCorrupt(FileType::Dff, rec->dffCrc);

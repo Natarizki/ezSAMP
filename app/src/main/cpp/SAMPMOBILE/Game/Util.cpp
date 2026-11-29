@@ -464,6 +464,30 @@ bool IsValidModel(int iModelID)
 	return false;
 }
 
+bool IsValidObjectModel(int iModelID)
+{
+	if (iModelID <= 0) {
+		return false;
+	}
+	sa::CBaseModelInfo* pModel = GetModelInfoByID(iModelID);
+	if (!pModel) {
+		return false;
+	}
+	const uintptr_t vptr = *reinterpret_cast<uintptr_t*>(pModel);
+	if (vptr == 0 || vptr == 0xFFFFFFECu) {
+		return false;
+	}
+	// Reject ped (e.g. model 0 CJ) and vehicle models: spawning a CObject with a
+	// CPedModelInfo/CVehicleModelInfo creates a skinned clump with no RpHAnimHierarchy,
+	// collapsing its vertices into a crumpled ball (often seen stuck to a player's leg
+	// when a 0.3.DL attachment falls back to baseId 0 or a server sends model 0).
+	if (vptr == eng::vmtSlot(eng::Sym::vtable_CPedModelInfo, 1)
+		|| vptr == eng::vmtSlot(eng::Sym::vtable_CVehicleModelInfo, 1)) {
+		return false;
+	}
+	return true;
+}
+
 bool IsValidPedModel(uint modelID)
 {
 	if (modelID < static_cast<uint>(artwork::kRelocatedModelTableSize)) {

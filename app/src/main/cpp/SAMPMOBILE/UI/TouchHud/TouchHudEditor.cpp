@@ -2,15 +2,20 @@
 #include "TouchHudTheme.h"
 
 #include "../ImGuiRenderer.h"
+#include "../UI.h"
+#include "../SAMPWidgets/Keyboard.h"
+#include "../../Client.h"
 #include "../../L10n.h"
 
 #include <imgui.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace TouchHud {
 
@@ -40,6 +45,13 @@ enum class DragKind : uint8_t {
 	SliderOpacity = 3,
 	SliderLookSens = 4,
 	SliderGlobalOpacity = 5,
+	JoystickZoneLine = 6,
+};
+
+enum class TextEditTarget : uint8_t {
+	None = 0,
+	CustomCommand = 1,
+	CustomLabel = 2,
 };
 
 struct UiHitBox {
@@ -55,6 +67,12 @@ struct EditorState {
 	SelKind selKind = SelKind::Standard;
 	touch_hud::ControlId selControl = touch_hud::ControlId::FireRight;
 	int selCustomIdx = 0;
+
+	// Keyboard text input state for custom commands & button labels
+	TextEditTarget textEditTarget = TextEditTarget::None;
+	int textEditSlotIdx = 0;
+	bool pendingOpenKeyboard = false;
+	bool pendingHideKeyboard = false;
 
 	// Active drag state
 	int dragPointer = -1;
@@ -72,10 +90,20 @@ struct EditorState {
 	touch_hud::ScreenRect opacitySliderRect{};
 	touch_hud::ScreenRect lookSensRect{};
 	touch_hud::ScreenRect globalOpacityRect{};
+	bool joyZoneVisible = false;
+	float joyZoneLineX = 0.0f;
+	touch_hud::ScreenRect joyZoneHandleRect{};
 };
 
 std::mutex g_edMutex;
 EditorState g_ed{};
+std::atomic<bool> g_pendingHideEditorKb{false};
+
+enum class PostAction : uint8_t {
+	None = 0,
+	CloseCancel = 1,
+	CloseSave = 2,
+};
 
 // Action IDs for top bar & panels
 enum ActionId : int {
@@ -109,9 +137,102 @@ enum ActionId : int {
 	// Custom slot actions (base + slotIdx 0..7)
 	kActCustomSelectBase = 400,
 	kActCustomToggleEnable = 420,
-	kActCustomCycleTemplate = 421,
-	kActCustomCycleContext = 422,
+	kActCustomModeCombo = 421,
+	kActCustomCycleTemplate = 422,
+	kActCustomCycleContext = 423,
+	kActCustomEditCommand = 424,
+	kActCustomEditLabel = 425,
+	kActCustomClearKeys = 426,
+	kActCustomCancelTextInput = 427,
+	kActCustomModeCommand = 428,
+	// Toggle individual combo key bits (0..3 = W/S/A/D directions, 4..21 = 18 SA-MP keys)
+	kActCustomToggleKeyBase = 450,
+	// Quick chat command chips (base + 0..5)
+	kActCustomQuickCmdBase = 480,
 };
+
+struct CustomKeyOption {
+	uint32_t bit;
+	const char* enLabel;
+	const char* zhLabel;
+};
+
+constexpr size_t kCustomDirKeyCount = 4;
+constexpr size_t kCustomFuncKeyCount = 18;
+constexpr size_t kCustomTotalKeyCount = kCustomDirKeyCount + kCustomFuncKeyCount;
+
+constexpr CustomKeyOption kCustomKeyGrid[kCustomTotalKeyCount] = {
+	// 0..3: Directional keys (W / S / A / D)
+	{touch_hud::kComboDirUp,                       "W Up",    "W 上"},
+	{touch_hud::kComboDirDown,                     "S Down",  "S 下"},
+	{touch_hud::kComboDirLeft,                     "A Left",  "A 左"},
+	{touch_hud::kComboDirRight,                    "D Right", "D 右"},
+	// 4..9: High-frequency RP keys
+	{touch_hud::keyBit(touch_hud::SampKey::Walk),            "ALT",   "ALT"},
+	{touch_hud::keyBit(touch_hud::SampKey::Yes),             "Y",     "Y"},
+	{touch_hud::keyBit(touch_hud::SampKey::No),              "N",     "N"},
+	{touch_hud::keyBit(touch_hud::SampKey::CtrlBack),        "H",     "H"},
+	{touch_hud::keyBit(touch_hud::SampKey::SecondaryAttack), "F",     "F"},
+	{touch_hud::keyBit(touch_hud::SampKey::Action),          "TAB",   "TAB"},
+	// 10..15: Movement & combat actions
+	{touch_hud::keyBit(touch_hud::SampKey::Sprint),          "SPACE", "空格 跑"},
+	{touch_hud::keyBit(touch_hud::SampKey::Jump),            "SHIFT", "Shift 跳"},
+	{touch_hud::keyBit(touch_hud::SampKey::Crouch),          "C",     "C 蹲"},
+	{touch_hud::keyBit(touch_hud::SampKey::Fire),            "FIRE",  "开火"},
+	{touch_hud::keyBit(touch_hud::SampKey::Handbrake),       "AIM",   "瞄准"},
+	{touch_hud::keyBit(touch_hud::SampKey::Submission),      "2",     "2 键"},
+	// 16..21: Camera look & numpad
+	{touch_hud::keyBit(touch_hud::SampKey::LookLeft),        "Q",     "Q 左看"},
+	{touch_hud::keyBit(touch_hud::SampKey::LookRight),       "E",     "E 右看"},
+	{touch_hud::keyBit(touch_hud::SampKey::AnalogUp),        "Num8",  "Num8"},
+	{touch_hud::keyBit(touch_hud::SampKey::AnalogDown),      "Num2",  "Num2"},
+	{touch_hud::keyBit(touch_hud::SampKey::AnalogLeft),      "Num4",  "Num4"},
+	{touch_hud::keyBit(touch_hud::SampKey::AnalogRight),     "Num6",  "Num6"},
+};
+
+struct QuickCmdChip {
+	const char* labelEn;
+	const char* labelZh;
+	const char* cmd;
+};
+
+constexpr QuickCmdChip kQuickCmdChips[6] = {
+	{"Bag",    "背包", "/inv"},
+	{"Engine", "引擎", "/engine"},
+	{"Lock",   "锁车", "/lock"},
+	{"Stats",  "状态", "/stats"},
+	{"Anim",   "动作", "/animlist"},
+	{"Help",   "帮助", "/help"},
+};
+
+std::string trimAsciiWhitespace(std::string_view sv)
+{
+	size_t b = 0;
+	while (b < sv.size() && (sv[b] == ' ' || sv[b] == '\t' || sv[b] == '\r' || sv[b] == '\n')) ++b;
+	size_t e = sv.size();
+	while (e > b && (sv[e - 1] == ' ' || sv[e - 1] == '\t' || sv[e - 1] == '\r' || sv[e - 1] == '\n')) --e;
+	return std::string(sv.substr(b, e - b));
+}
+
+std::string deriveShortCommandLabel(const std::string& cmd)
+{
+	std::string_view sv(cmd);
+	if (!sv.empty() && sv.front() == '/') sv.remove_prefix(1);
+	const size_t sp = sv.find(' ');
+	if (sp != std::string_view::npos) sv = sv.substr(0, sp);
+	if (sv.empty()) return "CMD";
+	char buf[16]{};
+	touch_hud::CustomButtonSlot::copyUtf8Safe(buf, sizeof(buf), sv);
+	return std::string(buf);
+}
+
+void ensureSlotPlaced(touch_hud::CustomButtonSlot& b, int idx)
+{
+	if (b.cx <= 0.04f || b.cx >= 0.96f || b.cy <= 0.06f || b.cy >= 0.94f) {
+		b.cx = 0.44f + (idx % 4) * 0.08f;
+		b.cy = 0.56f + (idx / 4) * 0.14f;
+	}
+}
 
 struct CustomTemplate {
 	const char* label;
@@ -281,7 +402,7 @@ void applySliderX(float x, const touch_hud::ScreenRect& r, float minV, float max
 	target = minV + t * (maxV - minV);
 }
 
-void executeAction(int id)
+PostAction executeAction(int id)
 {
 	switch (id) {
 		case kActPageFoot:
@@ -316,13 +437,10 @@ void executeAction(int id)
 			g_ed.draft = touch_hud::makePresetLayout(g_ed.draft.activePreset);
 			break;
 		case kActCancel:
-			closeEditor(false);
-			break;
+			return PostAction::CloseCancel;
 		case kActSave:
 			g_ed.draft.clampAll();
-			applyLayout(g_ed.draft, true);
-			closeEditor(false); // already saved above
-			break;
+			return PostAction::CloseSave;
 
 		case kActSelToggleVis:
 			if (g_ed.selKind == SelKind::Standard) {
@@ -398,6 +516,39 @@ void executeAction(int id)
 			}
 			break;
 
+		case kActCustomModeCombo:
+			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+				b.enabled = true;
+				ensureSlotPlaced(b, g_ed.selCustomIdx);
+				const bool wasCmd = (b.actionType == touch_hud::CustomActionType::ChatCommand);
+				b.actionType = touch_hud::CustomActionType::KeyCombo;
+				if (b.keyMask == 0u) {
+					b.keyMask = touch_hud::keyBit(touch_hud::SampKey::Walk) | touch_hud::keyBit(touch_hud::SampKey::Yes);
+				}
+				if (wasCmd || b.label[0] == '\0' || std::strcmp(b.label, "CMD") == 0) {
+					b.setLabel(touch_hud::buildComboLabel(b.keyMask));
+				}
+				g_ed.selKind = SelKind::Custom;
+			}
+			break;
+
+		case kActCustomModeCommand:
+			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+				b.enabled = true;
+				ensureSlotPlaced(b, g_ed.selCustomIdx);
+				b.actionType = touch_hud::CustomActionType::ChatCommand;
+				if (b.command[0] == '\0') {
+					b.setCommand("/inv");
+				}
+				if (b.label[0] == '\0' || std::strcmp(b.label, "KEY") == 0 || std::strchr(b.label, '+') != nullptr) {
+					b.setLabel(deriveShortCommandLabel(b.command));
+				}
+				g_ed.selKind = SelKind::Custom;
+			}
+			break;
+
 		case kActCustomCycleTemplate:
 			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
 				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
@@ -411,6 +562,7 @@ void executeAction(int id)
 				}
 				const auto& tpl = kCustomTemplates[cur];
 				b.enabled = true;
+				ensureSlotPlaced(b, g_ed.selCustomIdx);
 				b.actionType = tpl.type;
 				b.keyMask = tpl.keyMask;
 				b.setLabel(tpl.label);
@@ -428,13 +580,84 @@ void executeAction(int id)
 			}
 			break;
 
+		case kActCustomEditCommand:
+			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+				b.enabled = true;
+				b.actionType = touch_hud::CustomActionType::ChatCommand;
+				ensureSlotPlaced(b, g_ed.selCustomIdx);
+				g_ed.textEditTarget = TextEditTarget::CustomCommand;
+				g_ed.textEditSlotIdx = g_ed.selCustomIdx;
+				g_ed.pendingOpenKeyboard = true;
+				g_ed.pendingHideKeyboard = false;
+			}
+			break;
+
+		case kActCustomEditLabel:
+			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+				b.enabled = true;
+				ensureSlotPlaced(b, g_ed.selCustomIdx);
+				g_ed.textEditTarget = TextEditTarget::CustomLabel;
+				g_ed.textEditSlotIdx = g_ed.selCustomIdx;
+				g_ed.pendingOpenKeyboard = true;
+				g_ed.pendingHideKeyboard = false;
+			}
+			break;
+
+		case kActCustomClearKeys:
+			if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+				auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+				b.keyMask = 0u;
+				b.setLabel("KEY");
+			}
+			break;
+
+		case kActCustomCancelTextInput:
+			g_ed.textEditTarget = TextEditTarget::None;
+			g_ed.pendingOpenKeyboard = false;
+			g_ed.pendingHideKeyboard = true;
+			break;
+
 		default:
 			if (id >= kActCustomSelectBase && id < kActCustomSelectBase + static_cast<int>(touch_hud::kMaxCustomButtons)) {
 				g_ed.selCustomIdx = id - kActCustomSelectBase;
 				g_ed.selKind = SelKind::Custom;
+				if (g_ed.textEditTarget != TextEditTarget::None) {
+					g_ed.textEditTarget = TextEditTarget::None;
+					g_ed.pendingHideKeyboard = true;
+				}
+			} else if (id >= kActCustomToggleKeyBase && id < kActCustomToggleKeyBase + static_cast<int>(kCustomTotalKeyCount)) {
+				if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+					auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+					const uint32_t bit = kCustomKeyGrid[id - kActCustomToggleKeyBase].bit;
+					const bool isOn = (b.keyMask & bit) != 0u;
+					if (!isOn && touch_hud::countComboKeys(b.keyMask) >= touch_hud::kMaxCustomComboKeys) {
+						g_ed.selKind = SelKind::Custom;
+						break;
+					}
+					b.enabled = true;
+					b.actionType = touch_hud::CustomActionType::KeyCombo;
+					ensureSlotPlaced(b, g_ed.selCustomIdx);
+					b.keyMask = touch_hud::sanitizeComboMask(b.keyMask ^ bit);
+					b.setLabel(touch_hud::buildComboLabel(b.keyMask));
+					g_ed.selKind = SelKind::Custom;
+				}
+			} else if (id >= kActCustomQuickCmdBase && id < kActCustomQuickCmdBase + 6) {
+				if (g_ed.selCustomIdx >= 0 && g_ed.selCustomIdx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+					auto& b = g_ed.draft.customButtons[g_ed.selCustomIdx];
+					const auto& chip = kQuickCmdChips[id - kActCustomQuickCmdBase];
+					b.enabled = true;
+					b.actionType = touch_hud::CustomActionType::ChatCommand;
+					ensureSlotPlaced(b, g_ed.selCustomIdx);
+					b.setCommand(chip.cmd);
+					b.setLabel(L10N(chip.labelEn, chip.labelZh));
+					g_ed.selKind = SelKind::Custom;
+				}
 			}
 			break;
 	}
+	return PostAction::None;
 }
 
 } // namespace
@@ -447,29 +670,104 @@ void onEditorOpened(const touch_hud::TouchHudLayout& currentLayout, bool inVehic
 	g_ed.subPanel = SubPanel::None;
 	g_ed.selKind = SelKind::Standard;
 	g_ed.selControl = inVehicleNow ? touch_hud::ControlId::VehAccel : touch_hud::ControlId::FireRight;
+	g_ed.textEditTarget = TextEditTarget::None;
+	g_ed.pendingOpenKeyboard = false;
+	g_ed.pendingHideKeyboard = false;
 	g_ed.dragPointer = -1;
 	g_ed.dragKind = DragKind::None;
 }
 
-bool handleEditorTouch(int type, int pointerId, float x, float y)
+bool isEditorAwaitingTextInput()
 {
 	std::lock_guard<std::mutex> lock(g_edMutex);
-	const float W = std::max(320.0f, g_ed.screenW);
-	const float H = std::max(240.0f, g_ed.screenH);
+	return isEditorOpen() && g_ed.textEditTarget != TextEditTarget::None;
+}
 
-	if (type == 2 /* Down */) {
-		if (g_ed.dragPointer != -1 && g_ed.dragPointer != pointerId) {
-			return true; // Single-pointer clean editing
-		}
+void cancelEditorTextInput()
+{
+	std::lock_guard<std::mutex> lock(g_edMutex);
+	if (g_ed.textEditTarget != TextEditTarget::None || g_ed.pendingOpenKeyboard) {
+		g_pendingHideEditorKb.store(true, std::memory_order_release);
+	}
+	g_ed.textEditTarget = TextEditTarget::None;
+	g_ed.pendingOpenKeyboard = false;
+	g_ed.pendingHideKeyboard = false;
+}
 
-		// 1. Check UI action buttons (top bar, bottom inspector, sub-panels)
-		for (auto it = g_ed.buttons.rbegin(); it != g_ed.buttons.rend(); ++it) {
-			if (it->rect.contains(x, y, 4.0f)) {
-				const int act = it->actionId;
-				executeAction(act);
-				return true;
+bool consumePendingHideEditorKeyboard()
+{
+	return g_pendingHideEditorKb.exchange(false, std::memory_order_acq_rel);
+}
+
+bool consumeEditorTextInput(const std::string& utf8Text)
+{
+	std::lock_guard<std::mutex> lock(g_edMutex);
+	if (!isEditorOpen() || g_ed.textEditTarget == TextEditTarget::None) {
+		return false;
+	}
+	const TextEditTarget target = g_ed.textEditTarget;
+	const int idx = g_ed.textEditSlotIdx;
+	g_ed.textEditTarget = TextEditTarget::None;
+	g_ed.pendingOpenKeyboard = false;
+
+	if (idx >= 0 && idx < static_cast<int>(touch_hud::kMaxCustomButtons)) {
+		const std::string trimmed = trimAsciiWhitespace(utf8Text);
+		if (!trimmed.empty()) {
+			auto& b = g_ed.draft.customButtons[idx];
+			b.enabled = true;
+			ensureSlotPlaced(b, idx);
+			if (target == TextEditTarget::CustomCommand) {
+				b.actionType = touch_hud::CustomActionType::ChatCommand;
+				const bool hadAutoLabel = (b.label[0] == '\0')
+					|| (std::strcmp(b.label, "KEY") == 0)
+					|| (std::strcmp(b.label, "CMD") == 0)
+					|| (std::strchr(b.label, '+') != nullptr)
+					|| (b.command[0] != '\0' && std::strcmp(b.label, deriveShortCommandLabel(b.command).c_str()) == 0);
+				b.setCommand(trimmed);
+				if (hadAutoLabel) {
+					b.setLabel(deriveShortCommandLabel(trimmed));
+				}
+			} else if (target == TextEditTarget::CustomLabel) {
+				if (b.actionType == touch_hud::CustomActionType::KeyCombo && b.keyMask == 0u && trimmed[0] == '/') {
+					b.actionType = touch_hud::CustomActionType::ChatCommand;
+					b.setCommand(trimmed);
+					b.setLabel(deriveShortCommandLabel(trimmed));
+				} else {
+					b.setLabel(trimmed);
+				}
 			}
+			g_ed.selKind = SelKind::Custom;
+			g_ed.selCustomIdx = idx;
 		}
+	}
+	return true;
+}
+
+bool handleEditorTouch(int type, int pointerId, float x, float y)
+{
+	PostAction postAction = PostAction::None;
+	touch_hud::TouchHudLayout savedDraft{};
+	{
+		std::lock_guard<std::mutex> lock(g_edMutex);
+		const float W = std::max(320.0f, g_ed.screenW);
+		const float H = std::max(240.0f, g_ed.screenH);
+
+		if (type == 2 /* Down */) {
+			if (g_ed.dragPointer != -1 && g_ed.dragPointer != pointerId) {
+				return true; // Single-pointer clean editing
+			}
+
+			// 1. Check UI action buttons (top bar, bottom inspector, sub-panels)
+			for (auto it = g_ed.buttons.rbegin(); it != g_ed.buttons.rend(); ++it) {
+				if (it->rect.contains(x, y, 4.0f)) {
+					const int act = it->actionId;
+					postAction = executeAction(act);
+					if (postAction == PostAction::CloseSave) {
+						savedDraft = g_ed.draft;
+					}
+					goto done_locked;
+				}
+			}
 
 		// 2. Check sliders in Prefs subpanel
 		if (g_ed.subPanel == SubPanel::Prefs) {
@@ -522,7 +820,16 @@ bool handleEditorTouch(int type, int pointerId, float x, float y)
 			}
 		}
 
-		// 4. Hit-test draggable controls on canvas
+		// 4. Hit-test draggable joystick zone handle pill first (so grabbing the pill never
+		// accidentally moves an adjacent control), then draggable controls, then the zone line.
+		if (g_ed.joyZoneVisible && g_ed.joyZoneHandleRect.contains(x, y, 10.0f)) {
+			g_ed.dragPointer = pointerId;
+			g_ed.dragKind = DragKind::JoystickZoneLine;
+			g_ed.dragOffsetX = g_ed.joyZoneLineX - x;
+			g_ed.dragOffsetY = 0.0f;
+			return true;
+		}
+
 		touch_hud::TouchHudCore geom;
 		geom.setScreenSize(W, H);
 		geom.setLayout(g_ed.draft);
@@ -596,11 +903,29 @@ bool handleEditorTouch(int type, int pointerId, float x, float y)
 			g_ed.dragOffsetY = c.cy - y;
 			return true;
 		}
+
+		// Fallback hit-test anywhere along the vertical floating joystick zone boundary line
+		if (g_ed.joyZoneVisible
+			&& y >= H * touch_hud::TouchHudCore::kFloatingJoyMinYFrac
+			&& std::fabs(x - g_ed.joyZoneLineX) <= 22.0f) {
+			g_ed.dragPointer = pointerId;
+			g_ed.dragKind = DragKind::JoystickZoneLine;
+			g_ed.dragOffsetX = g_ed.joyZoneLineX - x;
+			g_ed.dragOffsetY = 0.0f;
+			return true;
+		}
 		return true;
 	}
 
 	if (type == 3 /* Move */ && pointerId == g_ed.dragPointer) {
 		switch (g_ed.dragKind) {
+			case DragKind::JoystickZoneLine: {
+				const float frac = (x + g_ed.dragOffsetX) / W;
+				g_ed.draft.prefs.joystickZoneWidth = std::clamp(frac,
+					touch_hud::TouchHudPrefs::kMinJoystickZoneWidth,
+					touch_hud::TouchHudPrefs::kMaxJoystickZoneWidth);
+				break;
+			}
 			case DragKind::Control: {
 				const float nx = std::clamp((x + g_ed.dragOffsetX) / W, 0.03f, 0.97f);
 				const float ny = std::clamp((y + g_ed.dragOffsetY) / H, 0.08f, 0.94f);
@@ -650,6 +975,15 @@ bool handleEditorTouch(int type, int pointerId, float x, float y)
 		return true;
 	}
 
+	done_locked:;
+	} // unlock g_edMutex BEFORE calling applyLayout / closeEditor (prevents self-deadlock!)
+
+	if (postAction == PostAction::CloseSave) {
+		applyLayout(savedDraft, true);
+		closeEditor(false);
+	} else if (postAction == PostAction::CloseCancel) {
+		closeEditor(false);
+	}
 	return true;
 }
 
@@ -659,6 +993,20 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 	ImDrawList* dl = ImGui::GetForegroundDrawList();
 	ImFont* font = ImGui::GetFont();
 	if (!dl || !font) return;
+
+	// Process deferred keyboard open/hide requests safely on GameMain outside g_edMutex.
+	bool doOpenKb = false;
+	bool doHideKb = false;
+	{
+		std::lock_guard<std::mutex> lock(g_edMutex);
+		doOpenKb = std::exchange(g_ed.pendingOpenKeyboard, false);
+		doHideKb = std::exchange(g_ed.pendingHideKeyboard, false);
+	}
+	if (doOpenKb && pUI && pUI->keyboard()) {
+		pUI->keyboard()->show(nullptr, false);
+	} else if (doHideKb && pUI && pUI->keyboard()) {
+		pUI->keyboard()->hide();
+	}
 
 	const LauncherPalette pal = LauncherPalette::current();
 
@@ -671,6 +1019,19 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 	const float H = g_ed.screenH;
 	const float unit = std::min(W, H);
 	const float uiFont = std::max(14.5f, unit * 0.021f);
+
+	// If the built-in ImGui keyboard is currently open on top of the HUD editor, only draw a
+	// compact top prompt bar so the ImGui keyboard remains completely unobstructed underneath.
+	if (pUI && pUI->keyboard() && pUI->keyboard()->visible() && g_ed.textEditTarget != TextEditTarget::None) {
+		const float bannerH = std::max(48.0f, H * 0.075f);
+		dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, bannerH), rgba(LauncherPalette::kSurface, 0.96f));
+		dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, 2.5f), rgba(pal.accent, 0.95f));
+		const char* prompt = (g_ed.textEditTarget == TextEditTarget::CustomCommand)
+			? L10N("Typing Custom Command — press Send on keyboard to apply", "正在输入自定义指令 —— 输入完成后点键盘发送即可生效")
+			: L10N("Typing Custom Button Label — press Send on keyboard to apply", "正在输入按钮名称 —— 输入完成后点键盘发送即可生效");
+		drawCenteredText(dl, font, uiFont * 0.98f, ImVec2(W * 0.5f, bannerH * 0.5f), prompt, rgba(pal.accentBright, 1.0f));
+		return;
+	}
 
 	// 1. Launcher dark obsidian scrim (#070608) & subtle theme-accent alignment grid
 	dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), rgba(LauncherPalette::kBgDeep, 0.62f));
@@ -685,6 +1046,40 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 	// Subtle center crosshair guide lines
 	dl->AddLine(ImVec2(W * 0.5f, 0), ImVec2(W * 0.5f, H), rgba(pal.accent, 0.16f), 1.2f);
 	dl->AddLine(ImVec2(0, H * 0.5f), ImVec2(W, H * 0.5f), rgba(pal.accent, 0.16f), 1.2f);
+
+	// 1b. Floating Joystick Activation Zone overlay + vertical boundary line (draggable)
+	g_ed.joyZoneVisible = (g_ed.draft.prefs.joystickMode == touch_hud::JoystickMode::Floating)
+		&& (g_ed.page == EditorPage::OnFoot
+			|| g_ed.draft.prefs.vehicleSteering == touch_hud::VehicleSteeringMode::Joystick);
+	g_ed.joyZoneHandleRect = {};
+	const float joyZoneMinY = H * touch_hud::TouchHudCore::kFloatingJoyMinYFrac;
+	const float joyZoneFrac = std::clamp(g_ed.draft.prefs.joystickZoneWidth,
+		touch_hud::TouchHudPrefs::kMinJoystickZoneWidth,
+		touch_hud::TouchHudPrefs::kMaxJoystickZoneWidth);
+	const float joyZoneX = W * joyZoneFrac;
+	g_ed.joyZoneLineX = joyZoneX;
+	const bool draggingJoyZone = (g_ed.dragKind == DragKind::JoystickZoneLine);
+
+	if (g_ed.joyZoneVisible) {
+		// Translucent fill over the exact active floating-joystick region [0..joyZoneX] x [minY..H]
+		dl->AddRectFilled(
+			ImVec2(0.0f, joyZoneMinY),
+			ImVec2(joyZoneX, H),
+			rgba(pal.accent, draggingJoyZone ? 0.16f : 0.08f));
+		// Top exclusion boundary (keeps radar/chat clear)
+		dl->AddLine(
+			ImVec2(0.0f, joyZoneMinY),
+			ImVec2(joyZoneX, joyZoneMinY),
+			rgba(pal.accent, draggingJoyZone ? 0.72f : 0.38f), 1.5f);
+		// Dashed crisp vertical boundary line at x = joyZoneX
+		const ImU32 lineCol = rgba(draggingJoyZone ? pal.accentBright : pal.accent, draggingJoyZone ? 1.0f : 0.85f);
+		const float lineW = draggingJoyZone ? 3.2f : 2.2f;
+		const float dashLen = 12.0f;
+		const float gapLen = 7.0f;
+		for (float ly = joyZoneMinY; ly < H; ly += dashLen + gapLen) {
+			dl->AddLine(ImVec2(joyZoneX, ly), ImVec2(joyZoneX, std::min(H, ly + dashLen)), lineCol, lineW);
+		}
+	}
 
 	// 2. Render live preview of all controls on the current page
 	touch_hud::TouchHudCore geom;
@@ -810,6 +1205,32 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 		drawCenteredText(dl, font, std::max(14.0f, c.r * 0.42f), ImVec2(c.cx, c.cy),
 			b.label[0] ? b.label : "KEY",
 			selected ? rgba(pal.accentBright, 1.0f) : rgba(LauncherPalette::kTextPrimary, 0.96f));
+	}
+
+	// 2b. Floating Joystick Zone draggable handle pill (drawn above controls so it stays clearly grabbable)
+	if (g_ed.joyZoneVisible && g_ed.subPanel == SubPanel::None) {
+		char zoneLbl[48];
+		std::snprintf(zoneLbl, sizeof(zoneLbl), L10N("< Joy Zone %.0f%% >", "◀ 摇杆区 %.0f%% ▶"),
+			static_cast<double>(joyZoneFrac * 100.0f));
+		const float pillFont = uiFont * 0.86f;
+		const ImVec2 txtSz = font->CalcTextSizeA(pillFont, FLT_MAX, 0.0f, zoneLbl);
+		const float pillW = std::max(118.0f, txtSz.x + 26.0f);
+		const float pillH = std::max(34.0f, unit * 0.044f);
+		const float pillX = std::clamp(joyZoneX - pillW * 0.5f, 8.0f, W - pillW - 8.0f);
+		const float pillY = std::clamp(H * 0.40f - pillH * 0.5f, joyZoneMinY + 8.0f, H * 0.62f);
+		g_ed.joyZoneHandleRect = {pillX, pillY, pillW, pillH};
+
+		const ImVec2 pMin(pillX, pillY);
+		const ImVec2 pMax(pillX + pillW, pillY + pillH);
+		const float round = pillH * 0.5f;
+		dl->AddRectFilled(ImVec2(pMin.x, pMin.y + 2.0f), ImVec2(pMax.x, pMax.y + 3.0f), rgba(0, 0, 0, 0.45f), round);
+		dl->AddRectFilled(pMin, pMax,
+			draggingJoyZone ? rgba(pal.accent, 0.96f) : rgba(LauncherPalette::kSurface, 0.94f), round);
+		dl->AddRect(pMin, pMax,
+			draggingJoyZone ? rgba(pal.accentBright, 1.0f) : rgba(pal.accent, 0.92f), round,
+			ImDrawCornerFlags_All, draggingJoyZone ? 2.4f : 1.8f);
+		drawCenteredText(dl, font, pillFont, ImVec2(pillX + pillW * 0.5f, pillY + pillH * 0.5f), zoneLbl,
+			draggingJoyZone ? rgba(pal.onAccent, 1.0f) : rgba(pal.accentBright, 1.0f));
 	}
 
 	// 3. Top Toolbar (Launcher obsidian glass header with dynamic accent top bar)
@@ -965,9 +1386,16 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 		prefToggle(1, 0, kActPrefVehSteer,
 			pf.vehicleSteering == touch_hud::VehicleSteeringMode::Arrows ? L10N("Vehicle Steer: Arrows", "载具转向：左右箭头") : L10N("Vehicle Steer: Joystick", "载具转向：左侧摇杆"),
 			true);
-		prefToggle(0, 1, kActPrefJoyMode,
-			pf.joystickMode == touch_hud::JoystickMode::Floating ? L10N("Joystick: Floating (PUBG)", "摇杆模式：动态浮动 (PUBG)") : L10N("Joystick: Fixed", "摇杆模式：固定位置"),
-			pf.joystickMode == touch_hud::JoystickMode::Floating);
+		char joyModeLbl[64];
+		if (pf.joystickMode == touch_hud::JoystickMode::Floating) {
+			std::snprintf(joyModeLbl, sizeof(joyModeLbl),
+				L10N("Joystick: Floating (Zone %.0f%%)", "摇杆模式：动态浮动 (区%.0f%%)"),
+				static_cast<double>(joyZoneFrac * 100.0f));
+		} else {
+			std::snprintf(joyModeLbl, sizeof(joyModeLbl), "%s",
+				L10N("Joystick: Fixed", "摇杆模式：固定位置"));
+		}
+		prefToggle(0, 1, kActPrefJoyMode, joyModeLbl, pf.joystickMode == touch_hud::JoystickMode::Floating);
 		prefToggle(1, 1, kActPrefAutoSprint,
 			pf.autoSprintLock ? L10N("Up-Drag Sprint Lock: ON", "上推锁定自动疾跑：开") : L10N("Up-Drag Sprint Lock: OFF", "上推锁定自动疾跑：关"),
 			pf.autoSprintLock);
@@ -1001,78 +1429,265 @@ void renderTouchHudEditor(ImGuiRenderer* renderer, float screenW, float screenH)
 		drawSlider(dl, font, g_ed.lookSensRect,      L10N("Look Sens", "视角灵敏"), pf.lookSensitivity, 0.25f, 3.00f, uiFont * 0.86f, pal);
 	}
 
-	// 6. Custom Combo / Command Buttons Sub-Panel (Launcher Card aesthetic)
+	// 6. Custom Combo / Command Buttons Sub-Panel (Clean Two-Column Layout: Left Slot List + Right Detail Pane)
 	if (g_ed.subPanel == SubPanel::CustomButtons) {
-		const float pw = std::min(W * 0.74f, 840.0f);
-		const float ph = std::min(H * 0.64f, 440.0f);
+		const float pw = std::min(W * 0.90f, 1020.0f);
+		const float ph = std::min(H * 0.85f, 600.0f);
 		const float px = (W - pw) * 0.5f;
 		const float py = barH + pad + (H - barH - pad - ph) * 0.5f;
 		drawGlassCard(dl, ImVec2(px, py), ImVec2(px + pw, py + ph), 14.0f, pal, true);
 
-		drawCenteredText(dl, font, uiFont * 1.12f, ImVec2(px + pw * 0.5f, py + 28.0f),
-			L10N("Custom 1-Tap Combo & Command Buttons", "自定义一键组合键 / 指令快捷键"), rgba(pal.accent, 1.0f));
-		drawButton(dl, font, g_ed.buttons, {px + pw - 90.0f, py + 12.0f, 76.0f, 32.0f}, kActCloseSubPanel,
+		// Top header bar
+		const float headerH = 50.0f;
+		dl->AddText(font, uiFont * 1.12f, ImVec2(px + 22.0f, py + (headerH - uiFont * 1.12f) * 0.5f),
+			rgba(pal.accent, 1.0f), L10N("Custom Shortcuts", "自定义快捷键"));
+		drawButton(dl, font, g_ed.buttons, {px + pw - 96.0f, py + 9.0f, 78.0f, 32.0f}, kActCloseSubPanel,
 			L10N("Done", "完成"),
 			rgba(pal.accent, 0.95f), rgba(pal.accentBright, 1.0f),
 			rgba(pal.onAccent, 1.0f), uiFont * 0.90f);
+		dl->AddLine(ImVec2(px + 18.0f, py + headerH), ImVec2(px + pw - 18.0f, py + headerH), rgba(255, 255, 255, 0.10f), 1.0f);
 
-		dl->AddLine(ImVec2(px + 18.0f, py + 50.0f), ImVec2(px + pw - 18.0f, py + 50.0f), rgba(255, 255, 255, 0.10f), 1.0f);
+		const float bodyTopY = py + headerH + 12.0f;
+		const float bodyBottomY = py + ph - 16.0f;
+		const float bodyH = std::max(240.0f, bodyBottomY - bodyTopY);
 
-		// 8 slot selector tabs (2 rows x 4 cols)
-		const float slotGap = 10.0f;
-		const float slotW = (pw - 36.0f - slotGap * 3.0f) * 0.25f;
-		const float slotH = 44.0f;
+		// Left Sidebar: 8 vertical slot buttons (clean & roomy)
+		const float leftX = px + 18.0f;
+		const float leftW = std::clamp(pw * 0.21f, 162.0f, 208.0f);
+		const float slotGap = 6.0f;
+		const float slotH = std::max(28.0f, (bodyH - slotGap * 7.0f) / 8.0f);
 		for (int i = 0; i < static_cast<int>(touch_hud::kMaxCustomButtons); ++i) {
 			const auto& b = g_ed.draft.customButtons[i];
-			const int row = i / 4;
-			const int col = i % 4;
-			const float sx = px + 18.0f + col * (slotW + slotGap);
-			const float sy = py + 62.0f + row * (slotH + 8.0f);
+			const float sy = bodyTopY + i * (slotH + slotGap);
 			char lbl[40];
-			std::snprintf(lbl, sizeof(lbl), "#%d %s", i + 1, b.enabled ? (b.label[0] ? b.label : "ON") : L10N("(Off)", "(未启用)"));
+			std::snprintf(lbl, sizeof(lbl), "#%d  %s", i + 1, b.enabled ? (b.label[0] ? b.label : "ON") : L10N("Off", "未启用"));
 			const bool isSel = (g_ed.selCustomIdx == i);
-			drawButton(dl, font, g_ed.buttons, {sx, sy, slotW, slotH}, kActCustomSelectBase + i, lbl,
-				isSel ? rgba(pal.accent, 0.94f) : (b.enabled ? rgba(pal.accentDeep, 0.85f) : rgba(LauncherPalette::kSurface2, 0.92f)),
-				isSel ? rgba(pal.accentBright, 1.0f) : (b.enabled ? rgba(pal.accent, 0.72f) : rgba(255, 255, 255, 0.14f)),
-				isSel ? rgba(pal.onAccent, 1.0f) : (b.enabled ? rgba(LauncherPalette::kTextPrimary, 1.0f) : rgba(LauncherPalette::kTextDim, 1.0f)),
-				uiFont * 0.86f);
+			drawButton(dl, font, g_ed.buttons, {leftX, sy, leftW, slotH}, kActCustomSelectBase + i, lbl,
+				isSel ? rgba(pal.accent, 0.94f) : (b.enabled ? rgba(pal.accentDeep, 0.82f) : rgba(LauncherPalette::kSurface2, 0.88f)),
+				isSel ? rgba(pal.accentBright, 1.0f) : (b.enabled ? rgba(pal.accent, 0.68f) : rgba(255, 255, 255, 0.12f)),
+				isSel ? rgba(pal.onAccent, 1.0f) : (b.enabled ? rgba(LauncherPalette::kTextPrimary, 1.0f) : rgba(LauncherPalette::kTextDim, 0.92f)),
+				uiFont * 0.84f);
 		}
 
-		// Selected slot controls
+		// Vertical separator between sidebar and detail pane
+		const float sepX = leftX + leftW + 12.0f;
+		dl->AddLine(ImVec2(sepX, bodyTopY), ImVec2(sepX, bodyBottomY), rgba(255, 255, 255, 0.10f), 1.0f);
+
+		// Right Detail Pane
+		const float rightX = sepX + 14.0f;
+		const float rightW = (px + pw - 18.0f) - rightX;
 		const auto& sb = g_ed.draft.customButtons[g_ed.selCustomIdx];
-		const float ctrlY = py + 182.0f;
-		const float cw = (pw - 52.0f) / 3.0f;
-		drawButton(dl, font, g_ed.buttons, {px + 18.0f, ctrlY, cw, 48.0f}, kActCustomToggleEnable,
-			sb.enabled ? L10N("Status: ENABLED", "状态：已启用") : L10N("Status: DISABLED", "状态：已关闭"),
+		const bool isCmd = (sb.actionType == touch_hud::CustomActionType::ChatCommand);
+
+		// Row 1: Grouped controls — [Enable]   [Key Combo | Custom Cmd]   [Context] [Preset]
+		const float ctrlY = bodyTopY;
+		const float ctrlH = 40.0f;
+		const float grpGap = 12.0f;
+		const float subGap = 6.0f;
+		const float availW = rightW - grpGap * 2.0f - subGap * 2.0f;
+		const float wEnable  = availW * 0.18f;
+		const float wCombo   = availW * 0.21f;
+		const float wCmd     = availW * 0.22f;
+		const float wCtx     = availW * 0.22f;
+		const float wPreset  = availW - wEnable - wCombo - wCmd - wCtx;
+
+		float cxCursor = rightX;
+		drawButton(dl, font, g_ed.buttons, {cxCursor, ctrlY, wEnable, ctrlH}, kActCustomToggleEnable,
+			sb.enabled ? L10N("Enabled", "已启用") : L10N("Disabled", "已关闭"),
 			sb.enabled ? rgba(LauncherPalette::kGood, 0.24f) : rgba(LauncherPalette::kDanger, 0.22f),
 			sb.enabled ? rgba(LauncherPalette::kGood, 0.90f) : rgba(LauncherPalette::kDanger, 0.85f),
 			sb.enabled ? rgba(LauncherPalette::kGood, 1.0f) : rgba(LauncherPalette::kDanger, 1.0f),
-			uiFont * 0.90f);
+			uiFont * 0.84f);
+		cxCursor += wEnable + grpGap;
 
-		char bindTxt[64];
-		if (sb.actionType == touch_hud::CustomActionType::ChatCommand) {
-			std::snprintf(bindTxt, sizeof(bindTxt), "%s %s", L10N("Bind:", "绑定:"), sb.command[0] ? sb.command : "/inv");
-		}
-		else {
-			std::snprintf(bindTxt, sizeof(bindTxt), "%s %s", L10N("Bind:", "绑定:"), sb.label[0] ? sb.label : "ALT+Y");
-		}
-		drawButton(dl, font, g_ed.buttons, {px + 26.0f + cw, ctrlY, cw, 48.0f}, kActCustomCycleTemplate,
-			bindTxt,
-			rgba(pal.accentDeep, 0.92f), rgba(pal.accent, 0.90f),
-			rgba(LauncherPalette::kTextPrimary, 1.0f), uiFont * 0.90f);
+		drawButton(dl, font, g_ed.buttons, {cxCursor, ctrlY, wCombo, ctrlH}, kActCustomModeCombo,
+			L10N("Key Combo", "组合按键"),
+			!isCmd ? rgba(pal.accent, 0.94f) : rgba(LauncherPalette::kSurface2, 0.92f),
+			!isCmd ? rgba(pal.accentBright, 1.0f) : rgba(255, 255, 255, 0.16f),
+			!isCmd ? rgba(pal.onAccent, 1.0f) : rgba(LauncherPalette::kTextPrimary, 0.86f),
+			uiFont * 0.84f);
+		cxCursor += wCombo + subGap;
+
+		drawButton(dl, font, g_ed.buttons, {cxCursor, ctrlY, wCmd, ctrlH}, kActCustomModeCommand,
+			L10N("Custom Cmd", "自定义指令"),
+			isCmd ? rgba(pal.accent, 0.94f) : rgba(LauncherPalette::kSurface2, 0.92f),
+			isCmd ? rgba(pal.accentBright, 1.0f) : rgba(255, 255, 255, 0.16f),
+			isCmd ? rgba(pal.onAccent, 1.0f) : rgba(LauncherPalette::kTextPrimary, 0.86f),
+			uiFont * 0.84f);
+		cxCursor += wCmd + grpGap;
 
 		const char* ctxTxt = (sb.contextMask == touch_hud::kCtxOnFoot)
-			? L10N("Show: On-Foot", "场景：仅步行")
-			: (sb.contextMask == touch_hud::kCtxInVehicle ? L10N("Show: Vehicle", "场景：仅载具") : L10N("Show: Both", "场景：步行+载具"));
-		drawButton(dl, font, g_ed.buttons, {px + 34.0f + cw * 2.0f, ctrlY, cw, 48.0f}, kActCustomCycleContext,
+			? L10N("On-Foot", "仅步行")
+			: (sb.contextMask == touch_hud::kCtxInVehicle ? L10N("Vehicle", "仅载具") : L10N("All Scenes", "步行+载具"));
+		drawButton(dl, font, g_ed.buttons, {cxCursor, ctrlY, wCtx, ctrlH}, kActCustomCycleContext,
 			ctxTxt,
-			rgba(LauncherPalette::kSurface2, 0.96f), rgba(255, 255, 255, 0.18f),
-			rgba(LauncherPalette::kTextPrimary, 0.94f), uiFont * 0.90f);
+			rgba(LauncherPalette::kSurface2, 0.92f), rgba(255, 255, 255, 0.16f),
+			rgba(LauncherPalette::kTextPrimary, 0.92f), uiFont * 0.82f);
+		cxCursor += wCtx + subGap;
 
-		drawCenteredText(dl, font, uiFont * 0.85f, ImVec2(px + pw * 0.5f, ctrlY + 84.0f),
-			L10N("Tip: Enable a slot, tap 'Done', then drag the button anywhere on screen!",
-				 "提示：启用槽位并点“完成”后，即可在画布上自由拖动位置、缩放大小。"),
-			rgba(LauncherPalette::kTextDim, 0.92f));
+		drawButton(dl, font, g_ed.buttons, {cxCursor, ctrlY, wPreset, ctrlH}, kActCustomCycleTemplate,
+			L10N("Preset", "预设 ↻"),
+			rgba(LauncherPalette::kSurface2, 0.92f), rgba(pal.accent, 0.50f),
+			rgba(pal.accentBright, 1.0f), uiFont * 0.82f);
+
+		const float divY = ctrlY + ctrlH + 12.0f;
+		dl->AddLine(ImVec2(rightX, divY), ImVec2(rightX + rightW, divY), rgba(255, 255, 255, 0.08f), 1.0f);
+		float contentY = divY + 12.0f;
+
+		// Active keyboard input status banner (only visible while waiting for system keyboard Send)
+		if (g_ed.textEditTarget != TextEditTarget::None) {
+			const float banH = 38.0f;
+			dl->AddRectFilled(ImVec2(rightX, contentY), ImVec2(rightX + rightW, contentY + banH), rgba(pal.accentDeep, 0.95f), 8.0f);
+			dl->AddRect(ImVec2(rightX, contentY), ImVec2(rightX + rightW, contentY + banH), rgba(pal.accent, 0.95f), 8.0f);
+			const char* waitMsg = (g_ed.textEditTarget == TextEditTarget::CustomCommand)
+				? L10N("Type custom /command on keyboard and tap Send", "请在键盘输入自定义指令后点发送（不会发到聊天栏）")
+				: L10N("Type button name on keyboard and tap Send", "请在键盘输入按钮名称后点发送");
+			drawCenteredText(dl, font, uiFont * 0.82f, ImVec2(rightX + (rightW - 96.0f) * 0.5f, contentY + banH * 0.5f), waitMsg, rgba(pal.accentBright, 1.0f));
+			drawButton(dl, font, g_ed.buttons, {rightX + rightW - 88.0f, contentY + 4.0f, 82.0f, banH - 8.0f}, kActCustomCancelTextInput,
+				L10N("Cancel", "取消"),
+				rgba(LauncherPalette::kDanger, 0.26f), rgba(LauncherPalette::kDanger, 0.85f),
+				rgba(LauncherPalette::kDanger, 1.0f), uiFont * 0.80f);
+			contentY += banH + 10.0f;
+		}
+
+		if (!isCmd) {
+			// ---- Key Combo Builder Mode (Max 3 keys, including W/S/A/D directions) ----
+			const uint32_t selCount = touch_hud::countComboKeys(sb.keyMask);
+			const bool atLimit = (selCount >= touch_hud::kMaxCustomComboKeys);
+
+			// Summary bar: current combo + count (X/3) + Edit Name + Clear
+			const float hdrH = 40.0f;
+			const float btnNameW = 86.0f;
+			const float btnClrW = 74.0f;
+			const float summaryW = rightW - btnNameW - btnClrW - 16.0f;
+			const std::string comboDesc = touch_hud::buildComboLabel(sb.keyMask);
+			char summary[96];
+			std::snprintf(summary, sizeof(summary),
+				atLimit ? L10N("Combo: %s  (%u/3 MAX)  |  Name: %s", "当前：%s  (%u/3 已满)  |  键名：%s")
+				        : L10N("Combo: %s  (%u/3)  |  Name: %s",     "当前：%s  (%u/3)  |  键名：%s"),
+				comboDesc.c_str(), selCount, sb.label[0] ? sb.label : "KEY");
+			dl->AddRectFilled(ImVec2(rightX, contentY), ImVec2(rightX + summaryW, contentY + hdrH), rgba(LauncherPalette::kSurface2, 0.90f), 8.0f);
+			dl->AddRect(ImVec2(rightX, contentY), ImVec2(rightX + summaryW, contentY + hdrH),
+				atLimit ? rgba(pal.accent, 0.72f) : rgba(255, 255, 255, 0.14f), 8.0f);
+			drawCenteredText(dl, font, uiFont * 0.84f, ImVec2(rightX + summaryW * 0.5f, contentY + hdrH * 0.5f),
+				summary, atLimit ? rgba(pal.accentBright, 1.0f) : rgba(LauncherPalette::kTextPrimary, 0.96f));
+
+			drawButton(dl, font, g_ed.buttons, {rightX + summaryW + 8.0f, contentY, btnNameW, hdrH}, kActCustomEditLabel,
+				L10N("Rename", "改名"),
+				rgba(pal.accentDeep, 0.92f), rgba(pal.accent, 0.88f),
+				rgba(pal.accentBright, 1.0f), uiFont * 0.84f);
+			drawButton(dl, font, g_ed.buttons, {rightX + summaryW + btnNameW + 16.0f, contentY, btnClrW, hdrH}, kActCustomClearKeys,
+				L10N("Clear", "清空"),
+				rgba(LauncherPalette::kDanger, 0.20f), rgba(LauncherPalette::kDanger, 0.80f),
+				rgba(LauncherPalette::kDanger, 1.0f), uiFont * 0.84f);
+
+			// Section A: Directional keys (W / S / A / D)
+			const float dirY = contentY + hdrH + 14.0f;
+			const float dirH = std::clamp((bodyBottomY - dirY) * 0.16f, 38.0f, 46.0f);
+			const float dirTagW = 68.0f;
+			const float dirGap = 8.0f;
+			const float dirBtnW = (rightW - dirTagW - dirGap * 4.0f) / 4.0f;
+			drawCenteredText(dl, font, uiFont * 0.82f, ImVec2(rightX + dirTagW * 0.5f, dirY + dirH * 0.5f),
+				L10N("Move", "方向键"), rgba(LauncherPalette::kTextDim, 0.96f));
+			for (size_t d = 0; d < kCustomDirKeyCount; ++d) {
+				const float dx = rightX + dirTagW + dirGap + static_cast<float>(d) * (dirBtnW + dirGap);
+				const bool on = (sb.keyMask & kCustomKeyGrid[d].bit) != 0u;
+				const bool disabled = (!on && atLimit);
+				drawButton(dl, font, g_ed.buttons, {dx, dirY, dirBtnW, dirH}, kActCustomToggleKeyBase + static_cast<int>(d),
+					L10N(kCustomKeyGrid[d].enLabel, kCustomKeyGrid[d].zhLabel),
+					on ? rgba(pal.accent, 0.94f) : rgba(LauncherPalette::kSurface2, disabled ? 0.42f : 0.92f),
+					on ? rgba(pal.accentBright, 1.0f) : rgba(255, 255, 255, disabled ? 0.06f : 0.16f),
+					on ? rgba(pal.onAccent, 1.0f) : rgba(LauncherPalette::kTextPrimary, disabled ? 0.36f : 0.92f),
+					uiFont * 0.84f);
+			}
+
+			// Section B: 18 SA-MP Action & Function keys (3 rows x 6 cols, spacious gaps)
+			const float funcCapY = dirY + dirH + 14.0f;
+			dl->AddText(font, uiFont * 0.78f, ImVec2(rightX, funcCapY),
+				rgba(LauncherPalette::kTextDim, 0.92f),
+				L10N("Function Keys (pick up to 3 keys total; tap a selected key again to remove):",
+					 "功能键（方向键+功能键最多共选 3 个，再点一次已选按键即可取消）："));
+
+			const float gridY = funcCapY + uiFont * 0.95f + 6.0f;
+			const float kgap = 8.0f;
+			const float kw = (rightW - kgap * 5.0f) / 6.0f;
+			const float kh = std::clamp((bodyBottomY - gridY - kgap * 2.0f) / 3.0f, 36.0f, 52.0f);
+			for (size_t k = 0; k < kCustomFuncKeyCount; ++k) {
+				const size_t idx = kCustomDirKeyCount + k;
+				const int r = static_cast<int>(k / 6);
+				const int c = static_cast<int>(k % 6);
+				const float kx = rightX + c * (kw + kgap);
+				const float ky = gridY + r * (kh + kgap);
+				const bool on = (sb.keyMask & kCustomKeyGrid[idx].bit) != 0u;
+				const bool disabled = (!on && atLimit);
+				drawButton(dl, font, g_ed.buttons, {kx, ky, kw, kh}, kActCustomToggleKeyBase + static_cast<int>(idx),
+					L10N(kCustomKeyGrid[idx].enLabel, kCustomKeyGrid[idx].zhLabel),
+					on ? rgba(pal.accent, 0.94f) : rgba(LauncherPalette::kSurface2, disabled ? 0.42f : 0.92f),
+					on ? rgba(pal.accentBright, 1.0f) : rgba(255, 255, 255, disabled ? 0.06f : 0.14f),
+					on ? rgba(pal.onAccent, 1.0f) : rgba(LauncherPalette::kTextPrimary, disabled ? 0.36f : 0.90f),
+					uiFont * 0.80f);
+			}
+		} else {
+			// ---- Custom Chat Command Mode (Spacious 2-Card + 2x3 Quick Chips) ----
+			const float fieldH = 48.0f;
+			const float editBtnW = std::clamp(rightW * 0.25f, 136.0f, 184.0f);
+			const float valW = rightW - editBtnW - 10.0f;
+
+			// Row A: Command string + Keyboard input button
+			dl->AddRectFilled(ImVec2(rightX, contentY), ImVec2(rightX + valW, contentY + fieldH), rgba(LauncherPalette::kSurface2, 0.94f), 8.0f);
+			dl->AddRect(ImVec2(rightX, contentY), ImVec2(rightX + valW, contentY + fieldH), rgba(pal.accent, 0.45f), 8.0f);
+			char cmdLine[96];
+			std::snprintf(cmdLine, sizeof(cmdLine), L10N("Command:  %s", "当前指令： %s"),
+				sb.command[0] ? sb.command : L10N("(not set)", "(未设置)"));
+			drawCenteredText(dl, font, uiFont * 0.92f, ImVec2(rightX + valW * 0.5f, contentY + fieldH * 0.5f),
+				cmdLine, rgba(LauncherPalette::kTextPrimary, 1.0f));
+			drawButton(dl, font, g_ed.buttons, {rightX + valW + 10.0f, contentY, editBtnW, fieldH}, kActCustomEditCommand,
+				L10N("Type Command", "输入指令"),
+				rgba(pal.accent, 0.94f), rgba(pal.accentBright, 1.0f),
+				rgba(pal.onAccent, 1.0f), uiFont * 0.90f);
+
+			// Row B: Display label + Keyboard input button
+			const float rowBY = contentY + fieldH + 12.0f;
+			dl->AddRectFilled(ImVec2(rightX, rowBY), ImVec2(rightX + valW, rowBY + fieldH), rgba(LauncherPalette::kSurface2, 0.94f), 8.0f);
+			dl->AddRect(ImVec2(rightX, rowBY), ImVec2(rightX + valW, rowBY + fieldH), rgba(255, 255, 255, 0.16f), 8.0f);
+			char lblLine[64];
+			std::snprintf(lblLine, sizeof(lblLine), L10N("Button Name:  %s", "按钮显示名： %s"),
+				sb.label[0] ? sb.label : L10N("(auto)", "(自动)"));
+			drawCenteredText(dl, font, uiFont * 0.92f, ImVec2(rightX + valW * 0.5f, rowBY + fieldH * 0.5f),
+				lblLine, rgba(LauncherPalette::kTextPrimary, 0.96f));
+			drawButton(dl, font, g_ed.buttons, {rightX + valW + 10.0f, rowBY, editBtnW, fieldH}, kActCustomEditLabel,
+				L10N("Type Name", "输入名称"),
+				rgba(pal.accentDeep, 0.94f), rgba(pal.accent, 0.92f),
+				rgba(pal.accentBright, 1.0f), uiFont * 0.90f);
+
+			// Row C: Quick common command chips in clean 2 rows x 3 cols
+			const float chipLabelY = rowBY + fieldH + 20.0f;
+			dl->AddText(font, uiFont * 0.80f, ImVec2(rightX, chipLabelY),
+				rgba(LauncherPalette::kTextDim, 0.92f),
+				L10N("Quick Templates (or tap 'Type Command' above for any /cmd with args):",
+					 "常用指令模板（支持任意带参数 /指令 或短语，请点上方「输入指令」）："));
+
+			const float chipY = chipLabelY + uiFont * 0.95f + 10.0f;
+			const float chipGap = 10.0f;
+			const float chipW = (rightW - chipGap * 2.0f) / 3.0f;
+			const float chipH = std::clamp((bodyBottomY - chipY - chipGap) * 0.5f, 38.0f, 48.0f);
+			for (int q = 0; q < 6; ++q) {
+				const int r = q / 3;
+				const int c = q % 3;
+				const float qx = rightX + c * (chipW + chipGap);
+				const float qy = chipY + r * (chipH + chipGap);
+				const bool active = (std::strcmp(sb.command, kQuickCmdChips[q].cmd) == 0);
+				char chipTxt[32];
+				std::snprintf(chipTxt, sizeof(chipTxt), "%s  %s",
+					L10N(kQuickCmdChips[q].labelEn, kQuickCmdChips[q].labelZh), kQuickCmdChips[q].cmd);
+				drawButton(dl, font, g_ed.buttons, {qx, qy, chipW, chipH}, kActCustomQuickCmdBase + q,
+					chipTxt,
+					active ? rgba(pal.accentDeep, 0.95f) : rgba(LauncherPalette::kSurface2, 0.92f),
+					active ? rgba(pal.accent, 0.95f) : rgba(255, 255, 255, 0.14f),
+					active ? rgba(pal.accentBright, 1.0f) : rgba(LauncherPalette::kTextPrimary, 0.90f),
+					uiFont * 0.84f);
+			}
+		}
 	}
 }
 

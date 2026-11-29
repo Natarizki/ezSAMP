@@ -97,6 +97,7 @@ SYM_DATA(vtable_CLodAtomicModelInfo, "_ZTV19CLodAtomicModelInfo", void, Required
 SYM_DATA(vtable_CTimeModelInfo, "_ZTV14CTimeModelInfo", void, Required) // vtable for CTimeModelInfo
 SYM_DATA(vtable_CLodTimeModelInfo, "_ZTV17CLodTimeModelInfo", void, Required) // vtable for CLodTimeModelInfo
 SYM_DATA(vtable_CPedModelInfo, "_ZTV13CPedModelInfo", void, Required) // vtable for CPedModelInfo
+SYM_DATA(vtable_CVehicleModelInfo, "_ZTV17CVehicleModelInfo", void, Required) // vtable for CVehicleModelInfo
 SYM_DATA(vtable_CTaskSimpleRunNamedAnim, "_ZTV23CTaskSimpleRunNamedAnim", void, Required) // vtable for CTaskSimpleRunNamedAnim
 SYM_DATA(vtable_CTaskSimpleSlideToCoord, "_ZTV23CTaskSimpleSlideToCoord", void, Required) // vtable for CTaskSimpleSlideToCoord
 

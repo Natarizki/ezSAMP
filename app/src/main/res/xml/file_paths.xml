@@ -6,4 +6,10 @@
     <external-files-path
         name="screens"
         path="SAMP/screens/" />
+    <external-files-path
+        name="updates"
+        path="updates/" />
+    <cache-path
+        name="cache_updates"
+        path="updates/" />
 </paths>
