@@ -78,6 +78,31 @@ static std::atomic<bool> g_suppressPedUpdatePosition{false};
 static std::atomic<bool> g_bHardwareCrouchEdge{false};
 static std::atomic<bool> g_bHardwareCrouchHeld{false};
 static bool g_suppressLocalDuckStandUp = false;
+static uint8_t s_lastMeleeAttackResult = 0;
+
+static bool CanPedUseFightStyleCombo(sa::CPed* pPed)
+{
+	if (!pPed || pPed->m_nActiveWeaponSlot >= 13) {
+		return false;
+	}
+	const uint32_t wep = pPed->m_aWeapons[pPed->m_nActiveWeaponSlot].dwType;
+	const uintptr_t wi = eng::fn::CWeaponInfo_GetWeaponInfo(static_cast<int>(wep), 1);
+	if (!wi) {
+		return false;
+	}
+	// Disassembly-verified ProcessPlayerWeapon @ arm64 0x653898 / arm32 0x537cb0:
+	// command 0x0C (FightStyle combo) is allowed iff (weaponInfo->m_nFlags byte +0x19 & 0x02) == 0.
+	return (*reinterpret_cast<const uint8_t*>(wi + 0x19) & 0x02u) == 0u;
+}
+
+static uint8_t GetPedFightingStyle(const sa::CPed* pPed)
+{
+	if (!pPed) {
+		return 4;
+	}
+	constexpr uintptr_t kFightingStyleOff = VER_x32 ? 0x735 : 0x8FD;
+	return *reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(pPed) + kFightingStyleOff);
+}
 
 void NotifyLocalHardwareCrouchKey(bool isDown)
 {
@@ -133,6 +158,7 @@ DECL_HOOK(void, CPed_ProcessControl, sa::CPed* _this)
 	dwCurPlayerActor = _this;
 	byteInternalPlayer = CurrentPlayerSlot();
 	uint8_t curPlayer = FindPlayerNumFromPedPtr(_this);
+	s_lastMeleeAttackResult = 0;
 
 	if (dwCurPlayerActor && (curPlayer != 0) && byteInternalPlayer == 0) {
 		byteCurPlayer = curPlayer;
@@ -511,31 +537,91 @@ DECL_HOOK(uint16_t, CPad_MeleeAttackJustDown, uintptr_t _this)
 {
 	if (CurrentPlayerSlot()) {
 		if (RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_HANDBRAKE] && RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_SECONDARY_ATTACK]) {
+			s_lastMeleeAttackResult = 2;
 			return 2;
 		}
 
-		return RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_FIRE];
+		const uint16_t r = RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_FIRE] ? 1u : 0u;
+		s_lastMeleeAttackResult = static_cast<uint8_t>(r);
+		return r;
 	}
 	else {
-		uint32_t dwResult = CPad_MeleeAttackJustDown(_this);
-		// Trigger a one-shot FightStyle combo when pressing F (KEY_SECONDARY_ATTACK)
-		// while holding Block; never read back our own meleeComboUntilMs sync output,
-		// which previously caused an infinite self-retriggering punch loop.
-		if (dwResult == 0 && GetBlockableLocalPed() != nullptr
-				&& g_touchCombat.blockDown
-				&& TouchHud::isInteractFJustPressed()) {
-			dwResult = 2;
+		if (IsPadMovementDisabled(_this)) {
+			s_lastMeleeAttackResult = 0;
+			return 0;
 		}
+		CPlayerPed* pLocal = GetBlockableLocalPed();
+		if (!pLocal || !pLocal->m_ped) {
+			s_lastMeleeAttackResult = 0;
+			return 0;
+		}
+
+		const bool canStyleCombo = CanPedUseFightStyleCombo(pLocal->m_ped);
+		const uint8_t fightStyle = GetPedFightingStyle(pLocal->m_ped);
+		const bool holdingGuardOrAim = g_touchCombat.blockDown || LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE];
+		const uint32_t nowMs = GetTickCount();
+
+		uint32_t dwResult = 0;
+		if (holdingGuardOrAim && TouchHud::isInteractFJustPressed()) {
+			// PC-style Guard/Aim + F combo strike
+			dwResult = canStyleCombo ? 2u : 1u;
+		}
+		else if (g_touchCombat.fireJustPressed) {
+			// Rising edge on Attack button:
+			//  - Guard/Aim + Attack triggers FightStyle combo immediately from strike 1;
+			//  - Rapid chain / double-tap (<= 550ms) triggers custom FightStyle combo (matching stock mobile 0x4de0f8);
+			//  - Isolated single tap throws a quick jab (dwResult = 1).
+			const bool isChainTap = (g_touchCombat.lastMeleeTapMs != 0 && (nowMs - g_touchCombat.lastMeleeTapMs) <= 550u);
+			g_touchCombat.lastMeleeTapMs = nowMs;
+			if (canStyleCombo && (holdingGuardOrAim || (isChainTap && fightStyle != 4))) {
+				dwResult = 2u;
+			}
+			else {
+				dwResult = 1u;
+			}
+		}
+		else if (g_touchCombat.fireDown && (nowMs - g_touchCombat.fireDownTickMs) >= 240u) {
+			// Deliberate hold on Attack button: sustain combo chain while physically held, stopping on release.
+			dwResult = (canStyleCombo && (holdingGuardOrAim || fightStyle != 4)) ? 2u : 1u;
+		}
+		else {
+			dwResult = CPad_MeleeAttackJustDown(_this);
+		}
+
+		s_lastMeleeAttackResult = static_cast<uint8_t>(dwResult);
 		if (dwResult == 2) {
-			g_touchCombat.meleeComboUntilMs = GetTickCount() + 130;
+			g_touchCombat.meleeComboUntilMs = nowMs + 150;
 			return 2;
 		}
 		if (dwResult == 1) {
-			g_touchCombat.meleeFireUntilMs = GetTickCount() + 100;
+			g_touchCombat.meleeFireUntilMs = nowMs + 100;
 			return 1;
 		}
 		return dwResult;
 	}
+}
+
+// War Drum Mobile's CTaskSimplePlayerOnFoot::ProcessPlayerWeapon (arm64 0x65404c / arm32 0x537dda)
+// discards CPad::MeleeAttackJustDown() == 2 when ped->m_pEntLockOnTarget == nullptr and instead
+// queries CHID::IsPressed(0x24 /* HID_MAPPING_TARGET */, nullptr) to choose command 0x0C (FightStyle)
+// vs 0x0B (FIGHT_STYLE_STANDARD), and also gates HandleMeleeTargeting (0x6539c8) on mapping 0x24.
+DECL_HOOK(int, CHID_IsPressed, uint32_t mapping, float* pOut)
+{
+	if (mapping == 0x24u) {
+		const uint8_t slot = CurrentPlayerSlot();
+		if (slot > 0 && slot < PLAYER_PED_SLOTS) {
+			const uint8_t res = s_lastMeleeAttackResult;
+			s_lastMeleeAttackResult = 0;
+			return (res == 2 && CanPedUseFightStyleCombo(dwCurPlayerActor)) ? 1 : 0;
+		}
+		if (s_lastMeleeAttackResult != 0) {
+			const uint8_t res = s_lastMeleeAttackResult;
+			s_lastMeleeAttackResult = 0;
+			return (res == 2 && CanPedUseFightStyleCombo(GamePool_FindPlayerPed())) ? 1 : 0;
+		}
+		return (GetBlockableLocalPed() != nullptr && g_touchCombat.blockDown) ? 1 : 0;
+	}
+	return CHID_IsPressed(mapping, pOut);
 }
 
 DECL_HOOK(uint16_t, CPad_DuckJustDown, uintptr_t _this, sa::CPed* pPed)
@@ -695,6 +781,11 @@ DECL_HOOK(uint32_t, CPad_GetBlock, uintptr_t _this)
 		return 0;
 	}
 	if (GetBlockableLocalPed()) {
+		// Suppress block during active FightStyle combo frames so ProcessPlayerWeapon
+		// (arm64 0x654604) does not overwrite w25=0x0C with command 2 (FIGHT_CONTROL_BLOCK).
+		if (IsLocalMeleeComboActive()) {
+			return 0;
+		}
 		const bool bBlocking = g_touchCombat.blockDown
 			|| (LocalPlayerKeys.bKeys[ePadKeys::KEY_JUMP] && LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE]);
 		return bBlocking ? 1u : 0u;
@@ -743,6 +834,15 @@ DECL_HOOK(uint16_t, CPad_GetAccelerate, uintptr_t _this)
 		if (IsPadMovementDisabled(_this)) {
 			return 0;
 		}
+		if (CPlayerPed* pLocal = pGame ? pGame->FindPlayerPed() : nullptr) {
+			if (pLocal->IsInJetpack()) {
+				const uint16_t jetUp = TouchHud::currentFrame().sprintHeld ? 0xFFu : 0u;
+				if (jetUp != 0) {
+					LocalPlayerKeys.bKeys[ePadKeys::KEY_SPRINT] = true;
+				}
+				return jetUp;
+			}
+		}
 		// Authoritative gas/throttle pedal (W / VehAccel ONLY — never fall through to stock mobile hybrid auto-gas).
 		const uint16_t wResult = TouchHud::currentFrame().vehAccel;
 		if (wResult != 0) {
@@ -765,6 +865,16 @@ DECL_HOOK(uint16_t, CPad_GetBrake, uintptr_t _this)
 	else {
 		if (IsPadMovementDisabled(_this)) {
 			return 0;
+		}
+		if (CPlayerPed* pLocal = pGame ? pGame->FindPlayerPed() : nullptr) {
+			if (pLocal->IsInJetpack()) {
+				const auto& frame = TouchHud::currentFrame();
+				const uint16_t jetDown = (frame.jumpHeld || frame.crouchHeld) ? 0xFFu : 0u;
+				if (jetDown != 0) {
+					LocalPlayerKeys.bKeys[ePadKeys::KEY_JUMP] = true;
+				}
+				return jetDown;
+			}
 		}
 		// Authoritative brake/reverse pedal (S / VehBrake ONLY — never fall through to stock mobile hybrid brake).
 		const uint16_t wResult = TouchHud::currentFrame().vehBrake;
@@ -913,21 +1023,38 @@ DECL_HOOK(uint32_t, CPad_GetLookRight, uintptr_t _this, bool bCheckVehicle)
 	return v;
 }
 
+// NEVER invoke the original trampolines for CPad_GetLookBehindForCar / CPad_GetLookBehindForPed:
+// both native bodies contain mid-function backward conditional jumps into their own first 8..16
+// bytes (arm64 0x4dd1f4 -> +0x08 when CPad+0x145 bIsInJetpack != 0; arm32 0x3fa59c -> +0x06 and
+// 0x3fa570 -> +0x0a), which lands inside GlossHook's inline hook pointer words and faults SIGILL.
 DECL_HOOK(uint32_t, CPad_GetLookBehindForCar, uintptr_t _this)
 {
 	if (CurrentPlayerSlot()) {
 		const auto& rk = RemotePlayerKeys[byteCurPlayer];
 		return (rk.bKeys[ePadKeys::KEY_LOOK_LEFT] && rk.bKeys[ePadKeys::KEY_LOOK_RIGHT]) ? 1u : 0u;
 	}
-	return (TouchHud::currentFrame().lookBehindHeld || CPad_GetLookBehindForCar(_this) != 0) ? 1u : 0u;
+	if (!_this || *reinterpret_cast<const uint16_t*>(_this + 0x110) != 0) {
+		return 0u;
+	}
+	sa::CPed* localPed = GamePool_FindPlayerPed();
+	if (localPed && !localPed->IsInVehicle()) {
+		return 0u;
+	}
+	return TouchHud::currentFrame().lookBehindHeld ? 1u : 0u;
 }
 
 DECL_HOOK(uint32_t, CPad_GetLookBehindForPed, uintptr_t _this)
 {
 	if (CurrentPlayerSlot()) {
-		return 0;
+		return 0u;
 	}
-	return (TouchHud::currentFrame().lookBehindHeld || CPad_GetLookBehindForPed(_this) != 0) ? 1u : 0u;
+	if (!_this || *reinterpret_cast<const uint16_t*>(_this + 0x110) != 0) {
+		return 0u;
+	}
+	if (*reinterpret_cast<const uint8_t*>(_this + 0x145) != 0) {
+		return 0u;
+	}
+	return TouchHud::currentFrame().lookBehindHeld ? 1u : 0u;
 }
 
 DECL_HOOK(uint32_t, CPad_GetCarGunFired, uintptr_t _this, bool bCheck1, bool bCheck2)
@@ -1309,6 +1436,7 @@ void Hooks::installPadHooks()
 	REG_HOOK(Boot, CPad_GetDuck, CPad_GetDuck, "Pad duck sync");
 	REG_HOOK(Boot, CPad_DuckJustDown, CPad_DuckJustDown, "Pad duck just-down sync");
 	REG_HOOK(Boot, CPad_MeleeAttackJustDown, CPad_MeleeAttackJustDown, "Pad melee attack sync");
+	REG_HOOK(Boot, CHID_IsPressed, CHID_IsPressed, "Free-target FightStyle combo & melee targeting bridge");
 	REG_HOOK(Boot, CPad_GetBlock, CPad_GetBlock, "Pad block widget override");
 	REG_HOOK(Boot, CTaskSimplePlayerOnFoot_PlayerControlFighter, CTaskSimplePlayerOnFoot_PlayerControlFighter, "Touch block timeout guard");
 

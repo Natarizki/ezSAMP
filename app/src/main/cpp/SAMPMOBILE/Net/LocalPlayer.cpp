@@ -787,16 +787,32 @@ void CLocalPlayer::ApplySpecialAction(uint8_t byteSpecialAction)
 		return;
 	}
 
+	if (byteSpecialAction == SPECIAL_ACTION_STOPUSECELLPHONE) {
+		if (m_pPlayerPed->IsCellphoneEnabled()) {
+			m_pPlayerPed->ToggleCellphone(false);
+		}
+		return;
+	}
+
+	// Cleanly exit any conflicting prior special action before applying the new one
+	// (prevents Dance / Stuff / Jetpack / Pissing / HandsUp from sticking across transitions).
+	const bool isDanceAction = (byteSpecialAction >= SPECIAL_ACTION_DANCE1 && byteSpecialAction <= SPECIAL_ACTION_DANCE4);
+	const bool isStuffAction = (byteSpecialAction >= SPECIAL_ACTION_DRINK_BEER && byteSpecialAction <= SPECIAL_ACTION_DRINK_SPRUNK);
+	if (!isDanceAction && m_pPlayerPed->IsDancing()) m_pPlayerPed->StopDancing();
+	if (byteSpecialAction != SPECIAL_ACTION_HANDSUP && m_pPlayerPed->HasHandsUp()) m_pPlayerPed->TogglePlayerControllable(true);
+	if (byteSpecialAction != SPECIAL_ACTION_USEJETPACK && m_pPlayerPed->IsInJetpack()) m_pPlayerPed->StopJetpack();
+	if (byteSpecialAction != SPECIAL_ACTION_PISSING && m_pPlayerPed->IsPissing()) m_pPlayerPed->TogglePissing(false);
+	if (byteSpecialAction != SPECIAL_ACTION_CUFFED && m_pPlayerPed->IsCuffed()) m_pPlayerPed->ToggleCuffed(false);
+	if (byteSpecialAction != SPECIAL_ACTION_CARRY && m_pPlayerPed->IsCarry()) m_pPlayerPed->ToggleCarry(false);
+	if (byteSpecialAction != SPECIAL_ACTION_USECELLPHONE && m_pPlayerPed->IsCellphoneEnabled()) m_pPlayerPed->ToggleCellphone(false);
+	if (!isStuffAction && m_pPlayerPed->GetStuff() != STUFF_TYPE_NONE) m_pPlayerPed->DropStuff();
+
 	switch (byteSpecialAction) {
 		case SPECIAL_ACTION_NONE:
-			if (m_pPlayerPed->IsDancing()) m_pPlayerPed->StopDancing();
-			if (m_pPlayerPed->HasHandsUp()) m_pPlayerPed->TogglePlayerControllable(true);
-			if (m_pPlayerPed->IsInJetpack()) m_pPlayerPed->StopJetpack();
-			if (m_pPlayerPed->IsPissing()) m_pPlayerPed->TogglePissing(false);
-			if (m_pPlayerPed->IsCuffed()) m_pPlayerPed->ToggleCuffed(false);
-			if (m_pPlayerPed->IsCarry()) m_pPlayerPed->ToggleCarry(false);
-			if (m_pPlayerPed->IsCellphoneEnabled()) m_pPlayerPed->ToggleCellphone(false);
-			if (m_pPlayerPed->GetStuff() != STUFF_TYPE_NONE) m_pPlayerPed->DropStuff();
+			if (m_pPlayerPed->IsCrouching()) m_pPlayerPed->ResetCrouch();
+			break;
+		case SPECIAL_ACTION_DUCK:
+			m_pPlayerPed->ApplyCrouch();
 			break;
 		case SPECIAL_ACTION_USEJETPACK:
 			if (!m_pPlayerPed->IsInJetpack()) m_pPlayerPed->StartJetpack();
@@ -818,9 +834,6 @@ void CLocalPlayer::ApplySpecialAction(uint8_t byteSpecialAction)
 			break;
 		case SPECIAL_ACTION_USECELLPHONE:
 			if (!m_pPlayerPed->IsCellphoneEnabled()) m_pPlayerPed->ToggleCellphone(true);
-			break;
-		case SPECIAL_ACTION_STOPUSECELLPHONE:
-			if (m_pPlayerPed->IsCellphoneEnabled()) m_pPlayerPed->ToggleCellphone(false);
 			break;
 		case SPECIAL_ACTION_DRINK_BEER:
 			m_pPlayerPed->GiveStuff(STUFF_TYPE_BEER);

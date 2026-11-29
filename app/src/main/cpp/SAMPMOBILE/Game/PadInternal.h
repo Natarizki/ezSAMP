@@ -39,6 +39,7 @@ struct TouchCombatState {
 	bool fireJustPressed = false;
 	uint32_t fireDownTickMs = 0;
 	bool blockDown = false;
+	uint32_t lastMeleeTapMs = 0;
 	uint32_t meleeComboUntilMs = 0;
 	uint32_t meleeFireUntilMs = 0;
 };

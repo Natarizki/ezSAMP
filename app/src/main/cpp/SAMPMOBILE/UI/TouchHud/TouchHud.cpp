@@ -199,7 +199,8 @@ bool isLocalCancellableSpecialAction(CPlayerPed* pLocal)
 	return pLocal->GetStuff() != STUFF_TYPE_NONE
 		|| pLocal->IsDancing()
 		|| pLocal->IsPissing()
-		|| pLocal->HasHandsUp();
+		|| pLocal->HasHandsUp()
+		|| pLocal->IsInJetpack();
 }
 
 int scopedAimCamMode(uint8_t wep)
@@ -1155,13 +1156,19 @@ bool queryWidgetTouched(sa::WidgetIDs id, sa::CVector2D* outVec, uint32_t& outRe
 			outResult = g_frame.crouchHeld ? 1u : 0u;
 			return true;
 
-		case sa::WidgetIDs::WIDGET_ACCELERATE:
-			outResult = (g_frame.vehAccel > 0) ? 1u : 0u;
+		case sa::WidgetIDs::WIDGET_ACCELERATE: {
+			CPlayerPed* pLocal = pGame ? pGame->FindPlayerPed() : nullptr;
+			const bool jetUp = pLocal && pLocal->IsInJetpack() && g_frame.sprintHeld;
+			outResult = (g_frame.vehAccel > 0 || jetUp) ? 1u : 0u;
 			return true;
+		}
 
-		case sa::WidgetIDs::WIDGET_BRAKE:
-			outResult = (g_frame.vehBrake > 0) ? 1u : 0u;
+		case sa::WidgetIDs::WIDGET_BRAKE: {
+			CPlayerPed* pLocal = pGame ? pGame->FindPlayerPed() : nullptr;
+			const bool jetDown = pLocal && pLocal->IsInJetpack() && (g_frame.jumpHeld || g_frame.crouchHeld);
+			outResult = (g_frame.vehBrake > 0 || jetDown) ? 1u : 0u;
 			return true;
+		}
 
 		case sa::WidgetIDs::WIDGET_DRIVE_HYBRID:
 		case sa::WidgetIDs::WIDGET_VEHICLE_LANECORRECTION:

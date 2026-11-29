@@ -354,6 +354,11 @@ void CPlayerPed::ToggleCellphone(bool on)
 		return;
 	}
 
+	if (pGame && !pGame->IsModelLoaded(330)) {
+		pGame->RequestModel(330); // MODEL_CELLPHONE
+		pGame->LoadRequestedModels();
+	}
+
 	m_bCellPhoneEnabled = true;
 	ScriptCommand(&toggle_actor_cellphone, m_gtaId, 1);
 }
@@ -553,6 +558,11 @@ void CPlayerPed::StartJetpack()
 		return;
 	}
 
+	if (pGame && !pGame->IsModelLoaded(370)) {
+		pGame->RequestModel(370); // MODEL_JETPACK
+		pGame->LoadRequestedModels();
+	}
+
 	ScriptCommand(&actor_task_jetpack, m_gtaId);
 }
 
@@ -572,9 +582,10 @@ void CPlayerPed::StopJetpack()
 
 	if (IsInJetpack()) {
 		sa::CTask* dwJetPackTask = m_ped->m_pIntelligence->m_TaskMgr.m_aPrimaryTasks[sa::TASK_PRIMARY_PRIMARY];
-		// CTaskSimpleJetPack::~CTaskSimpleJetPack(CTaskSimpleJetPack *this)
-		eng::fn::CTaskSimpleJetPack_Dtor_CTaskSimpleJetPack( dwJetPackTask);
-		m_ped->m_pIntelligence->m_TaskMgr.m_aPrimaryTasks[sa::TASK_PRIMARY_PRIMARY] = nullptr;
+		// Cleanly restore stowed weapon, kill thruster FxSystems, and silence jetpack audio
+		// before deleting the task via CTaskManager::SetTask (without dropping a pickup).
+		eng::fn::CTaskSimpleJetPack_MakeAbortable(dwJetPackTask, m_ped, 2, nullptr);
+		eng::fn::CTaskManager_SetTask(&m_ped->m_pIntelligence->m_TaskMgr, nullptr, sa::TASK_PRIMARY_PRIMARY, false);
 	}
 }
 

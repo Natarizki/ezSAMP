@@ -658,6 +658,27 @@ void testSlowFrameStickyTapLatchAndCancelClearsAlt()
 	hud.onTouch(TouchAction::Up, 0, cbCircle.cx, cbCircle.cy, 4030);
 	const auto comboPulse = hud.stepFrame(4060);
 	EXPECT(comboPulse.syncUD == -128);
+
+	// 5) Aim button drag-to-look: pressing & dragging Aim rotates camera smoothly (scaled by lookSensitivity)
+	//    while maintaining aimHeld / Handbrake and firing aimJustPressed on initial press.
+	auto aimL = makePresetLayout(PresetId::PubgCompetitive);
+	aimL.prefs.lookSensitivity = 1.5f;
+	hud.setLayout(aimL);
+	hud.setCapabilities(makeOnFootCaps(), 5000);
+	const auto aimC = hud.controlCircle(ControlId::Aim);
+	hud.onTouch(TouchAction::Down, 2, aimC.cx, aimC.cy, 5010);
+	hud.onTouch(TouchAction::Move, 2, aimC.cx - 20.0f, aimC.cy + 10.0f, 5020);
+	const auto aimDrag = hud.stepFrame(5025);
+	EXPECT(aimDrag.aimJustPressed);
+	EXPECT(aimDrag.aimHeld);
+	EXPECT(aimDrag.isKeyActive(SampKey::Handbrake));
+	EXPECT(aimDrag.lookActive);
+	EXPECT(std::fabs(aimDrag.lookDeltaX - (-30.0f)) < 0.01f);
+	EXPECT(std::fabs(aimDrag.lookDeltaY - 15.0f) < 0.01f);
+	hud.onTouch(TouchAction::Up, 2, aimC.cx - 20.0f, aimC.cy + 10.0f, 5040);
+	const auto aimAfterUp = hud.stepFrame(5050);
+	EXPECT(!aimAfterUp.aimHeld);
+	EXPECT(std::fabs(aimAfterUp.lookDeltaX) < 0.01f);
 }
 
 } // namespace

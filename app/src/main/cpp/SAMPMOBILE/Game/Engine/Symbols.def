@@ -343,6 +343,7 @@ SYM_FN(CTaskManager_FindActiveTaskByType, "_ZNK12CTaskManager20FindActiveTaskByT
 SYM_FN(CTaskSimpleGangDriveBy_Dtor_CTaskSimpleGangDriveBy, "_ZN22CTaskSimpleGangDriveByD0Ev", void, Required) // CTaskSimpleGangDriveBy::~CTaskSimpleGangDriveBy()
 SYM_FN(CTaskSimpleIKManager_Dtor_CTaskSimpleIKManager, "_ZN20CTaskSimpleIKManagerD0Ev", void, Required) // CTaskSimpleIKManager::~CTaskSimpleIKManager()
 SYM_FN(CTaskSimpleJetPack_Dtor_CTaskSimpleJetPack, "_ZN18CTaskSimpleJetPackD0Ev", void, Required) // CTaskSimpleJetPack::~CTaskSimpleJetPack()
+SYM_FN(CTaskSimpleJetPack_MakeAbortable, "_ZN18CTaskSimpleJetPack13MakeAbortableEP4CPediPK6CEvent", bool, Required) // CTaskSimpleJetPack::MakeAbortable(CPed*, int, CEvent const*)
 SYM_FN(CTaskSimplePlayerOnFoot_MakeAbortable, "_ZN23CTaskSimplePlayerOnFoot13MakeAbortableEP4CPediPK6CEvent", void, Required) // CTaskSimplePlayerOnFoot::MakeAbortable(CPed*, int, CEvent const*)
 SYM_FN(CTaskSimplePlayerOnFoot_PlayerControlFighter, "_ZN23CTaskSimplePlayerOnFoot20PlayerControlFighterEP10CPlayerPed", void, Required) // CTaskSimplePlayerOnFoot::PlayerControlFighter(CPlayerPed*)
 SYM_FN(CTaskSimplePlayerOnFoot_PlayerControlZelda, "_ZN23CTaskSimplePlayerOnFoot18PlayerControlZeldaEP10CPlayerPedb", void, Required) // CTaskSimplePlayerOnFoot::PlayerControlZelda(CPlayerPed*, bool)

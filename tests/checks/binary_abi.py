@@ -645,6 +645,206 @@ def _check_got_relocations(r: Runner, readelf_bin: Optional[Path], require_gtasa
             r.fail(f"GOT relocation audit [{abi}]", "; ".join(errors))
 
 
+def _strip_cpp_comments(src: str) -> str:
+    return re.sub(r"//[^\n]*|/\*.*?\*/", " ", src, flags=re.DOTALL)
+
+
+def _sign_ext(val: int, bits: int) -> int:
+    sign_bit = 1 << (bits - 1)
+    return (val & (sign_bit - 1)) - (val & sign_bit)
+
+
+def _load_elf_pt_loads(data: bytes) -> List[Tuple[int, int, int]]:
+    if len(data) < 0x40 or data[:4] != b"\x7fELF":
+        return []
+    is64 = data[4] == 2
+    endian = "<" if data[5] == 1 else ">"
+    if is64:
+        e_phoff = struct.unpack_from(endian + "Q", data, 0x20)[0]
+        e_phentsize = struct.unpack_from(endian + "H", data, 0x36)[0]
+        e_phnum = struct.unpack_from(endian + "H", data, 0x38)[0]
+    else:
+        e_phoff = struct.unpack_from(endian + "I", data, 0x1C)[0]
+        e_phentsize = struct.unpack_from(endian + "H", data, 0x2A)[0]
+        e_phnum = struct.unpack_from(endian + "H", data, 0x2C)[0]
+    segs: List[Tuple[int, int, int]] = []
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        if off + e_phentsize > len(data):
+            break
+        if struct.unpack_from(endian + "I", data, off)[0] != 1:
+            continue
+        if is64:
+            p_offset = struct.unpack_from(endian + "Q", data, off + 0x08)[0]
+            p_vaddr = struct.unpack_from(endian + "Q", data, off + 0x10)[0]
+            p_filesz = struct.unpack_from(endian + "Q", data, off + 0x20)[0]
+        else:
+            p_offset = struct.unpack_from(endian + "I", data, off + 0x04)[0]
+            p_vaddr = struct.unpack_from(endian + "I", data, off + 0x08)[0]
+            p_filesz = struct.unpack_from(endian + "I", data, off + 0x10)[0]
+        segs.append((p_vaddr, p_offset, p_filesz))
+    return segs
+
+
+def _vaddr_to_offset(segs: List[Tuple[int, int, int]], vaddr: int) -> Optional[int]:
+    for p_vaddr, p_offset, p_filesz in segs:
+        if p_vaddr <= vaddr < p_vaddr + p_filesz:
+            return p_offset + (vaddr - p_vaddr)
+    return None
+
+
+def _check_hook_trampoline_backjumps(r: Runner, nm_bin: Optional[Path], require_gtasa: bool) -> None:
+    """Guard against GlossHook SIGILL crashes when an inline-hooked libGTASA.so function
+    contains a mid-body backward branch into the overwritten 8-16B inline-hook header
+    AND the C++ hook invokes its original trampoline (e.g. CPad::GetLookBehindForPed).
+    """
+    if not SYMBOLS_DEF.is_file() or not nm_bin:
+        return
+
+    sym_map: Dict[str, Tuple[str, str]] = {}
+    for kind, sym_id, arm64_name, arm32_name, _req in _parse_symbols_def(SYMBOLS_DEF):
+        if kind == "fn":
+            sym_map[sym_id] = (arm64_name, arm32_name)
+
+    cpp_root = REPO_ROOT / "app/src/main/cpp/SAMPMOBILE"
+    cleaned_sources: List[str] = []
+    reg_hooks: List[Tuple[str, str]] = []
+    pat_reg = re.compile(r"\bREG_HOOK\s*\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*,")
+    pat_strip_macros = re.compile(r"\b(?:DECL_HOOK|REG_HOOK)\s*\([^)]*\)")
+
+    for src_file in sorted(cpp_root.rglob("*")):
+        if src_file.suffix not in {".cpp", ".h", ".hpp", ".inc"} or not src_file.is_file():
+            continue
+        clean = _strip_cpp_comments(src_file.read_text(encoding="utf-8", errors="ignore"))
+        for m in pat_reg.finditer(clean):
+            reg_hooks.append((m.group(1), m.group(2)))
+        cleaned_sources.append(pat_strip_macros.sub(" ", clean))
+
+    merged_code = "\n".join(cleaned_sources)
+    active_trampoline_hooks: List[Tuple[str, str]] = []
+    seen_pairs: Set[Tuple[str, str]] = set()
+    for sym_id, hook_fn in reg_hooks:
+        if (sym_id, hook_fn) in seen_pairs or sym_id not in sym_map:
+            continue
+        seen_pairs.add((sym_id, hook_fn))
+        if re.search(rf"\b{re.escape(hook_fn)}\s*\(", merged_code):
+            active_trampoline_hooks.append((sym_id, hook_fn))
+
+    for abi, so_path in SO_GTASA.items():
+        if not so_path.is_file():
+            if require_gtasa:
+                r.fail(f"Inline-hook back-jump guard [{abi}]", f"missing {so_path.relative_to(REPO_ROOT).as_posix()}")
+            else:
+                r.info(f"Inline-hook back-jump guard [{abi}]", "skipped (local libGTASA.so not extracted)")
+            continue
+
+        nm_out = subprocess.check_output(
+            [str(nm_bin), "-D", "--defined-only", "--print-size", str(so_path)],
+            text=True,
+            errors="ignore",
+        )
+        elf_syms: Dict[str, Tuple[int, int]] = {}
+        for line in nm_out.splitlines():
+            parts = line.split()
+            if len(parts) >= 4:
+                try:
+                    elf_syms[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+                except ValueError:
+                    continue
+
+        data = so_path.read_bytes()
+        segs = _load_elf_pt_loads(data)
+        hazards: List[str] = []
+        audited = 0
+
+        for sym_id, hook_fn in active_trampoline_hooks:
+            mangled = sym_map[sym_id][0] if abi == "arm64-v8a" else sym_map[sym_id][1]
+            info = elf_syms.get(mangled)
+            if not info:
+                continue
+            st_val, st_size = info
+            if st_size == 0:
+                continue
+            func_va = st_val & ~1 if abi == "armeabi-v7a" else st_val
+            file_off = _vaddr_to_offset(segs, func_va)
+            if file_off is None or file_off + st_size > len(data):
+                continue
+            audited += 1
+
+            if abi == "arm64-v8a":
+                if st_size < 16:
+                    continue
+                tramp_len = 16
+                for pos in range(tramp_len, st_size - 3, 4):
+                    insn = struct.unpack_from("<I", data, file_off + pos)[0]
+                    pc = func_va + pos
+                    target: Optional[int] = None
+                    if (insn & 0x7C000000) == 0x14000000:  # B / BL
+                        target = pc + _sign_ext(insn & 0x03FFFFFF, 26) * 4
+                    elif (insn & 0xFF000010) == 0x54000000:  # B.cond
+                        target = pc + _sign_ext((insn >> 5) & 0x7FFFF, 19) * 4
+                    elif (insn & 0x7E000000) == 0x34000000:  # CBZ / CBNZ
+                        target = pc + _sign_ext((insn >> 5) & 0x7FFFF, 19) * 4
+                    elif (insn & 0x7E000000) == 0x36000000:  # TBZ / TBNZ
+                        target = pc + _sign_ext((insn >> 5) & 0x3FFF, 14) * 4
+                    if target is not None and func_va < target < func_va + tramp_len:
+                        hazards.append(
+                            f"{sym_id} ({hook_fn}): +0x{pos:x} jumps into 16B hook header at +0x{target - func_va:x}"
+                        )
+            else:
+                is_thumb = (st_val & 1) != 0
+                if not is_thumb or st_size < 8:
+                    continue
+                min_patch = 10 if (func_va & 2) else 8
+                pos = 0
+                while pos < min_patch and pos + 2 <= st_size:
+                    hw = struct.unpack_from("<H", data, file_off + pos)[0]
+                    pos += 4 if hw >= 0xE800 else 2
+                tramp_len = pos
+                while pos + 2 <= st_size:
+                    hw1 = struct.unpack_from("<H", data, file_off + pos)[0]
+                    pc = func_va + pos + 4
+                    target = None
+                    if hw1 < 0xE800:
+                        if (hw1 & 0xF000) == 0xD000 and (hw1 & 0x0E00) != 0x0E00:  # B<cc>.N
+                            target = pc + _sign_ext(hw1 & 0xFF, 8) * 2
+                        elif (hw1 & 0xF800) == 0xE000:  # B.N
+                            target = pc + _sign_ext(hw1 & 0x7FF, 11) * 2
+                        step = 2
+                    else:
+                        if pos + 4 > st_size:
+                            break
+                        hw2 = struct.unpack_from("<H", data, file_off + pos + 2)[0]
+                        if (hw1 & 0xF800) == 0xF000 and (hw2 & 0xD000) == 0x8000 and ((hw1 >> 6) & 0xF) < 14:
+                            s = (hw1 >> 10) & 1
+                            j1 = (hw2 >> 13) & 1
+                            j2 = (hw2 >> 11) & 1
+                            raw20 = (s << 19) | (j2 << 18) | (j1 << 17) | ((hw1 & 0x3F) << 11) | (hw2 & 0x7FF)
+                            target = pc + _sign_ext(raw20, 20) * 2
+                        elif (hw1 & 0xF800) == 0xF000 and (hw2 & 0xD000) == 0x9000:
+                            s = (hw1 >> 10) & 1
+                            j1 = (hw2 >> 13) & 1
+                            j2 = (hw2 >> 11) & 1
+                            i1 = (~(j1 ^ s)) & 1
+                            i2 = (~(j2 ^ s)) & 1
+                            raw24 = (s << 23) | (i1 << 22) | (i2 << 21) | ((hw1 & 0x3FF) << 11) | (hw2 & 0x7FF)
+                            target = pc + _sign_ext(raw24, 24) * 2
+                        step = 4
+                    if target is not None and func_va < target < func_va + tramp_len:
+                        hazards.append(
+                            f"{sym_id} ({hook_fn}): +0x{pos:x} jumps into {tramp_len}B Thumb hook header at +0x{target - func_va:x}"
+                        )
+                    pos += step
+
+        if hazards:
+            r.fail(f"Inline-hook back-jump guard [{abi}]", "; ".join(hazards))
+        else:
+            r.ok(
+                f"Inline-hook back-jump guard [{abi}]",
+                f"{audited} trampoline-calling REG_HOOK targets verified free of mid-header back-jumps",
+            )
+
+
 def run_binary_abi_checks(
     r: Runner,
     require_gtasa: bool = False,
@@ -657,4 +857,5 @@ def run_binary_abi_checks(
     _check_prebuilt_jnilibs(r, require_gtasa=require_gtasa)
     _check_symbols_def(r, nm_bin=nm_bin, require_gtasa=require_gtasa)
     _check_got_relocations(r, readelf_bin=readelf_bin, require_gtasa=require_gtasa)
+    _check_hook_trampoline_backjumps(r, nm_bin=nm_bin, require_gtasa=require_gtasa)
     _check_compiled_binaries_and_jni(r, nm_bin=nm_bin, readelf_bin=readelf_bin, apk_path=apk_path)

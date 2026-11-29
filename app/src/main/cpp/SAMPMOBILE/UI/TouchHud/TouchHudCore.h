@@ -622,6 +622,12 @@ public:
 				if (slot->controlId == ControlId::Joystick || slot->controlId == ControlId::VehJoystick) {
 					updateJoystickVector(slot->controlId, x, y, nowMs);
 				}
+				else if (slot->controlId == ControlId::Aim) {
+					// Drag-to-look while pressing/holding the Aim / Guard button!
+					m_accumLookDX += dx * m_layout.prefs.lookSensitivity;
+					m_accumLookDY += dy * m_layout.prefs.lookSensitivity;
+					m_lookActive = true;
+				}
 				else if (slot->controlId == ControlId::FireRight && m_layout.prefs.fireRightDragAim) {
 					// PUBG drag-to-aim while holding right fire button!
 					m_accumLookDX += dx * m_layout.prefs.lookSensitivity;
@@ -680,7 +686,7 @@ public:
 		out.lookActive = m_lookActive || (std::fabs(m_accumLookDX) > 0.001f) || (std::fabs(m_accumLookDY) > 0.001f);
 		m_accumLookDX = 0.0f;
 		m_accumLookDY = 0.0f;
-		m_lookActive = hasAnyPointerOfKind(BindKind::FreeCameraLook);
+		m_lookActive = hasActiveLookPointer();
 
 		// Compute live physically-held SA-MP key mask from all active pointers
 		uint32_t heldMask = 0;
@@ -1061,6 +1067,20 @@ private:
 	{
 		for (const auto& s : m_pointers) {
 			if (s.active && s.kind == k) return true;
+		}
+		return false;
+	}
+
+	bool hasActiveLookPointer() const
+	{
+		for (const auto& s : m_pointers) {
+			if (!s.active) continue;
+			if (s.kind == BindKind::FreeCameraLook) return true;
+			if (s.kind == BindKind::Control) {
+				if (s.controlId == ControlId::Aim) return true;
+				if (s.controlId == ControlId::FireRight && m_layout.prefs.fireRightDragAim) return true;
+				if (s.controlId == ControlId::VehFire && m_caps.isInDriveBy && m_layout.prefs.fireRightDragAim) return true;
+			}
 		}
 		return false;
 	}

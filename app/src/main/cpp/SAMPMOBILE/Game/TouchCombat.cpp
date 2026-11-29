@@ -166,7 +166,9 @@ CPlayerPed* GetBlockableLocalPed()
 	CPlayerPed* pLocal = pGame ? pGame->FindPlayerPed() : nullptr;
 	if (!pLocal || !pLocal->m_ped || pLocal->IsDead() || pLocal->IsInVehicle()
 			|| pLocal->IsInJetpack() || pLocal->IsCuffed() || pLocal->IsCarry()
-			|| pLocal->IsDancing() || pLocal->IsParachuting() || (pLocal->m_ped->m_nPhysicalFlags & 0x100u) != 0) {
+			|| pLocal->IsDancing() || pLocal->HasHandsUp() || pLocal->IsPissing()
+			|| pLocal->GetStuff() != STUFF_TYPE_NONE
+			|| pLocal->IsParachuting() || (pLocal->m_ped->m_nPhysicalFlags & 0x100u) != 0) {
 		return nullptr;
 	}
 	return IsMeleeOrUnarmedWeapon(pLocal->GetCurrentWeapon()) ? pLocal : nullptr;

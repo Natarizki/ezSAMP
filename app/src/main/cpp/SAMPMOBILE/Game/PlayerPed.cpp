@@ -474,6 +474,18 @@ void CPlayerPed::UpdateLocalPlayerSkill(int iSkillID, int iLevel)
 void CPlayerPed::SetFightingStyle(int iStyle)
 {
 	if (m_gtaId) {
+		const char* animLib = nullptr;
+		switch (iStyle) {
+			case 5:  animLib = "FIGHT_B"; break; // FIGHT_STYLE_BOXING
+			case 6:  animLib = "FIGHT_C"; break; // FIGHT_STYLE_KUNGFU
+			case 7:  animLib = "FIGHT_D"; break; // FIGHT_STYLE_KNEEHEAD
+			case 15: animLib = "FIGHT_E"; break; // FIGHT_STYLE_GRABKICK
+			default: break;
+		}
+		if (animLib && pGame && eng::fn::CAnimManager_GetAnimationBlock<void*>(animLib)
+				&& !pGame->IsAnimationLoaded(animLib)) {
+			pGame->RequestAnimation(animLib);
+		}
 		ScriptCommand(&set_fighting_style, m_gtaId, iStyle, 6);
 	}
 }
