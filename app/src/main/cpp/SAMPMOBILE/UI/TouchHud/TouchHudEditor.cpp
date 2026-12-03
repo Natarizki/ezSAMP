@@ -197,11 +197,11 @@ struct QuickCmdChip {
 };
 
 constexpr QuickCmdChip kQuickCmdChips[6] = {
-	{"Bag",    "Bag", "/inv"},
-	{"Engine", "Engine", "/engine"},
-	{"Lock",   "Lock", "/lock"},
-	{"Stats",  "Stats", "/stats"},
-	{"Anim",   "Anim", "/animlist"},
+	{"Bag",    "背包", "/inv"},
+	{"Engine", "引擎", "/engine"},
+	{"Lock",   "锁车", "/lock"},
+	{"Stats",  "状态", "/stats"},
+	{"Anim",   "动作", "/animlist"},
 	{"Help",   "帮助", "/help"},
 };
 
