@@ -937,6 +937,7 @@ final class I18nZhEn {
         EN.put("立即安装", "Install now");
         EN.put("无法调起系统安装器，请尝试使用浏览器下载安装", "Unable to launch the system installer. Try downloading and installing via a browser.");
         EN.put("无法打开浏览器", "Unable to open browser");
+        EN.put("--- 最近一次启动阶段追踪 (boot_trace.log) ---\n", "--- Last startup phase trace (boot_trace.log) ---\n");
     }
 
     private I18nZhEn() {}

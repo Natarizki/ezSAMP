@@ -251,6 +251,14 @@ final class SettingsDiagnosticsController {
             sb.append("\n");
         }
 
+        // Breadcrumbs written with plain stdio before spdlog exists; identifies the
+        // exact init phase when the process dies before its first client log line.
+        File bootTrace = new File(logcatDir, "boot_trace.log");
+        if (bootTrace.exists()) {
+            sb.append(I18n.tr("--- 最近一次启动阶段追踪 (boot_trace.log) ---\n"));
+            sb.append(readFileTail(bootTrace, 40)).append("\n");
+        }
+
         File latest = findLatestClientLog(logcatDir);
         if (latest != null && latest.exists()) {
             List<String> crashes = extractCrashAndErrorLines(latest);

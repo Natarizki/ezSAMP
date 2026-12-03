@@ -114,8 +114,24 @@ bool Client::setLogLevelDebug(bool debug, bool persist)
 	return persisted;
 }
 
+// Plain-stdio breadcrumbs for the earliest native init phase, before spdlog
+// exists. Android 15 hides other apps' logcat, and a crash before the first
+// client log line otherwise leaves no trace at all.
+static void bootTrace(const std::string& gameDir, const char* msg, bool reset = false)
+{
+	const std::string path = gameDir + "logcat/boot_trace.log";
+	FILE* f = fopen(path.c_str(), reset ? "wb" : "ab");
+	if (!f) {
+		return;
+	}
+	fprintf(f, "%ld pid=%d %s\n", static_cast<long>(time(nullptr)), getpid(), msg);
+	fflush(f);
+	fclose(f);
+}
+
 void init_logger(const std::string& gameDir)
 {
+	bootTrace(gameDir, "init_logger: enter");
 	try {
 		// Format with C strftime instead of std::put_time: the iostream locale
 		// path is sensitive to the C++ runtime version and crashed the game
@@ -126,21 +142,25 @@ void init_logger(const std::string& gameDir)
 		localtime_r(&in_time_t, &tm_buf);
 		char dateTime[32] = {0};
 		std::strftime(dateTime, sizeof(dateTime), "%Y-%m-%d_%H-%M-%S", &tm_buf);
+		bootTrace(gameDir, "init_logger: timestamp formatted");
 
 		// Define log file path client+date+time.log
 		std::string path = gameDir + "logcat/client_" + dateTime + ".log";
 
 		// Create Android (logcat) sink
 		auto android_sink = std::make_shared<spdlog::sinks::android_sink_mt>("SAMPMOBILE");
+		bootTrace(gameDir, "init_logger: android sink ready");
 
 		// Create file sink
 		auto max_size = 1048576 * 10; // Max file size 10MB
 		auto max_files = 3; // Rotate files
 		auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path, max_size, max_files);
+		bootTrace(gameDir, "init_logger: file sink ready");
 
 		// Combine both sinks
 		std::vector<spdlog::sink_ptr> sinks{android_sink, file_sink};
 		auto logger = std::make_shared<spdlog::logger>("SAMPMOBILE", sinks.begin(), sinks.end());
+		bootTrace(gameDir, "init_logger: logger constructed");
 
 		// Set log level and pattern (debug if marker flag exists, else info)
 		const bool debugEnabled = (access(logLevelFlagPath(gameDir).c_str(), F_OK) == 0);
@@ -150,11 +170,15 @@ void init_logger(const std::string& gameDir)
 
 		// Set as default logger
 		spdlog::set_default_logger(logger);
+		bootTrace(gameDir, "init_logger: installed");
 		if (debugEnabled) {
 			spdlog::info("[LOGLEVEL] debug mode restored from flag file");
 		}
 	}
 	catch (const spdlog::spdlog_ex& ex) {
+		__android_log_print(ANDROID_LOG_ERROR, "SAMPMOBILE", "Log initialization failed: %s", ex.what());
+	}
+	catch (const std::exception& ex) {
 		__android_log_print(ANDROID_LOG_ERROR, "SAMPMOBILE", "Log initialization failed: %s", ex.what());
 	}
 }
@@ -295,6 +319,8 @@ static void installFatalSignalHandlers()
 
 void Client::initialize(const std::string& gameDir, bool offlineMode)
 {
+	bootTrace(gameDir, "initialize: enter", true);
+
 	// capture library load bases once so crash breadcrumbs can report pc as
 	// an offset into libSAMPMOBILE/libGTASA (see crash_breadcrumb)
 	dl_iterate_phdr([](struct dl_phdr_info* info, size_t, void*) -> int {
@@ -304,6 +330,7 @@ void Client::initialize(const std::string& gameDir, bool offlineMode)
 		}
 		return 0;
 	}, nullptr);
+	bootTrace(gameDir, "initialize: library bases captured");
 
 	// SIGUSR2 = async-signal-safe thread identification breadcrumb only
 	struct sigaction dump_action{};
@@ -325,14 +352,17 @@ void Client::initialize(const std::string& gameDir, bool offlineMode)
 	sigemptyset(&dump_action.sa_mask);
 	dump_action.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigaction(SIGUSR2, &dump_action, nullptr);
+	bootTrace(gameDir, "initialize: sigusr2 installed");
 
 	init_logger(gameDir);
+	bootTrace(gameDir, "initialize: logger ready");
 	crash_set_report_dir(gameDir.c_str());
 
 	// Install fatal handlers as early as possible: anything dying before this point
 	// leaves no crash file at all. (Previously installed after Crashlytics init —
 	// that whole middle section was a crash-file blind spot.)
 	installFatalSignalHandlers();
+	bootTrace(gameDir, "initialize: fatal handlers installed");
 
 	spdlog::info("Initializing SAMPMOBILE client...");
 	bootMilestoneFlush();
