@@ -1,0 +1,8 @@
+name = "ezsamp-gamedata"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Private bucket. Only this Worker can read it; no public bucket URL needed.
+[[r2_buckets]]
+binding = "GAMEDATA"
+bucket_name = "ezsamp-gamedata"
