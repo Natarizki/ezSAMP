@@ -22,6 +22,16 @@ for so in libSAMPMOBILE.so libSAMPArchive.so libSCAnd.so; do
     llvm-strip --strip-unneeded "app/src/main/jniLibs/arm64-v8a/$so"
 done
 
+# The C++ runtime must come from the same NDK as the libraries above. Using a
+# different libc++_shared leaves inline std::locale state inconsistent and
+# aborts the game process during logging startup.
+if [ -f "$NATIVE_DIR/libc++_shared.so" ]; then
+    cp "$NATIVE_DIR/libc++_shared.so" "app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+    echo "libc++_shared.so: $(stat -c %s app/src/main/jniLibs/arm64-v8a/libc++_shared.so) bytes (from build NDK)"
+else
+    echo "WARNING: $NATIVE_DIR/libc++_shared.so missing; keeping the bundled runtime" >&2
+fi
+
 if [ ! -f app/src/main/jniLibs/arm64-v8a/libGTASA.so ]; then
     echo "missing app/src/main/jniLibs/arm64-v8a/libGTASA.so" >&2
     echo "run: python3 tools/engine/prepare_gtasa.py --apk <your GTA SA 2.10 APK>" >&2

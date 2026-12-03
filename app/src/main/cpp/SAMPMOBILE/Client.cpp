@@ -1,8 +1,7 @@
 #include <atomic>
 #include <algorithm>
 #include <functional>
-#include <iomanip>
-#include <sstream>
+#include <ctime>
 #include <thread>
 #include <vector>
 #include <unistd.h>
@@ -118,11 +117,15 @@ bool Client::setLogLevelDebug(bool debug, bool persist)
 void init_logger(const std::string& gameDir)
 {
 	try {
+		// Format with C strftime instead of std::put_time: the iostream locale
+		// path is sensitive to the C++ runtime version and crashed the game
+		// process at startup when libc++_shared did not match the build NDK.
 		auto now = std::chrono::system_clock::now();
 		auto in_time_t = std::chrono::system_clock::to_time_t(now);
-		std::stringstream ss;
-		ss << std::put_time(std::localtime(&in_time_t), "%Y-%m-%d_%H-%M-%S");
-		std::string dateTime = ss.str();
+		struct tm tm_buf {};
+		localtime_r(&in_time_t, &tm_buf);
+		char dateTime[32] = {0};
+		std::strftime(dateTime, sizeof(dateTime), "%Y-%m-%d_%H-%M-%S", &tm_buf);
 
 		// Define log file path client+date+time.log
 		std::string path = gameDir + "logcat/client_" + dateTime + ".log";

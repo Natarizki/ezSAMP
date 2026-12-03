@@ -37,6 +37,10 @@ jobs:
         run: |
           mkdir -p artifacts
           find build/native -name '*.so' -type f -exec cp -v {} artifacts/ \;
+          # Ship the exact libc++_shared this build was compiled against. Mixing
+          # in a libc++ from another NDK corrupts std::locale/std::string state
+          # (crashes inside std::put_time with "misaligned pointer").
+          cp -v "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" artifacts/
           ls -lh artifacts
 
       - name: Verify arm64 + 16 KB page alignment
