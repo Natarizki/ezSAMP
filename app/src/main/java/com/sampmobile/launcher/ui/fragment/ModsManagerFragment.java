@@ -548,7 +548,7 @@ public class ModsManagerFragment extends Fragment implements LauncherThemeManage
             case TAB_MODLOADER:
                 return I18n.tr("暂无 Modloader 模组包\n点击右侧「导入皮肤/模型 (IMG+TXD)」或「导入完整 ZIP 模组包」，也可手动放入 files/modloader/");
             case TAB_AML:
-                return I18n.tr("暂无 AML 插件 (.so)\n点击右侧「导入 AML 插件 (.so)」或放入 Android/data/com.sampmobile.launcher/mods/");
+                return I18n.tr("暂无 AML 插件 (.so)\n点击右侧「导入 AML 插件 (.so)」或放入 Android/data/com.ezsamp.client/mods/");
             case TAB_MONET:
                 return I18n.tr("暂无 MonetLoader Lua 脚本\n点击右侧「导入 Lua 脚本 (.lua)」或放入 files/monetloader/");
             case TAB_CLEO:

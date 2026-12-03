@@ -901,6 +901,42 @@ final class I18nZhEn {
         EN.put("/save [备注]    记录当前坐标到 savedpositions.txt\n", "/save [note]    Save coordinates to savedpositions.txt\n");
         EN.put("/q 或 /quit     断开连接并退出游戏", "/q or /quit     Disconnect and quit game");
         EN.put("支持 SA-MP 0.3.7 / 0.3.DL 与 open.mp 联机协议 · 基于 Alyn SA-MP Mobile 二次开发，致谢 AML / MonetLoader / CLEO 等开源项目。", "Supports SA-MP 0.3.7 / 0.3.DL & open.mp · Built upon Alyn SA-MP Mobile with thanks to AML, MonetLoader, and CLEO.");
+        EN.put("--- 原生崩溃报告 (", "--- Native crash report (");
+        EN.put("（该日志文件无内容：客户端进程在写出首条日志前即终止，死亡点位于 native 初始化极早期）\n", "(This log file is empty: the client process terminated before writing its first log line, dying very early during native initialization)\n");
+        EN.put("\n--- 上次异常终止会话的异常摘要 (", "\n--- Crash summary of previous unclean session (");
+        EN.put("\n--- 上次异常终止会话的运行记录末尾 (", "\n--- End of run log for previous unclean session (");
+        EN.put("版本: v%s (%s) | 设备: %s %s | 系统: Android %s (SDK %d) | 页大小: %dKB | 剩余空间: %d MB\n", "Version: v%s (%s) | Device: %s %s | System: Android %s (SDK %d) | Page size: %dKB | Free space: %d MB\n");
+        EN.put("--- 系统进程退出记录 (ApplicationExitInfo) ---\n", "--- System process exit records (ApplicationExitInfo) ---\n");
+        EN.put("--- 最近异常退出的系统 Trace 摘要 (pid=", "--- System trace summary of recent abnormal exit (pid=");
+        EN.put("正在检查更新，请稍候...", "Checking for updates, please wait...");
+        EN.put("暂未检测到更新服务（open-mp.cn 尚未上线或网络异常）", "No update service detected (open-mp.cn is not online yet or the network is unavailable)");
+        EN.put("当前已是最新版本 (v%s)", "You are already on the latest version (v%s)");
+        EN.put("当前版本：v%s\n最新版本：v%s", "Current version: v%s\nLatest version: v%s");
+        EN.put("\n安装包大小：%s", "\nPackage size: %s");
+        EN.put("\n\n更新内容：\n", "\n\nWhat's new:\n");
+        EN.put("\n\n覆盖安装将完整保留您的游戏数据包、模组与个人设置。", "\n\nInstalling over the current version preserves your game data, mods and personal settings.");
+        EN.put("发现重要更新", "Important update available");
+        EN.put("发现新版本", "New version available");
+        EN.put("立即更新", "Update now");
+        EN.put("前往下载", "Go to download");
+        EN.put("浏览器下载", "Download in browser");
+        EN.put("忽略此版本", "Skip this version");
+        EN.put("正在下载更新包，请稍候...", "Downloading update package, please wait...");
+        EN.put("正在连接更新服务器...", "Connecting to update server...");
+        EN.put("正在下载 v%s", "Downloading v%s");
+        EN.put("正在下载更新包（节点 %d/%d）...", "Downloading update package (mirror %d/%d)...");
+        EN.put("正在下载更新包...", "Downloading update package...");
+        EN.put("正在校验安装包完整性 (SHA-256)...", "Verifying package integrity (SHA-256)...");
+        EN.put("安装包 SHA-256 校验不通过，已自动删除残包，请重试", "Package SHA-256 verification failed; the incomplete file was deleted. Please try again.");
+        EN.put("无法保存下载完成的安装包", "Unable to save the downloaded package");
+        EN.put("需要允许安装应用", "Permission required to install apps");
+        EN.put("更新包已下载完成。请在系统设置中允许本应用安装未知来源应用，返回后点击「立即安装」即可原地覆盖更新。", "The update has been downloaded. Allow this app to install unknown apps in system settings, then return and tap \"Install now\" to update in place.");
+        EN.put("去授权", "Grant permission");
+        EN.put("更新包已就绪", "Update ready");
+        EN.put("版本 v%s 已下载并校验通过，授权完成后点击下方按钮立即安装。", "Version v%s has been downloaded and verified. After granting permission, tap the button below to install.");
+        EN.put("立即安装", "Install now");
+        EN.put("无法调起系统安装器，请尝试使用浏览器下载安装", "Unable to launch the system installer. Try downloading and installing via a browser.");
+        EN.put("无法打开浏览器", "Unable to open browser");
     }
 
     private I18nZhEn() {}

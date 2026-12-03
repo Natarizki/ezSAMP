@@ -197,11 +197,11 @@ struct QuickCmdChip {
 };
 
 constexpr QuickCmdChip kQuickCmdChips[6] = {
-	{"Bag",    "背包", "/inv"},
-	{"Engine", "引擎", "/engine"},
-	{"Lock",   "锁车", "/lock"},
-	{"Stats",  "状态", "/stats"},
-	{"Anim",   "动作", "/animlist"},
+	{"Bag",    "Bag", "/inv"},
+	{"Engine", "Engine", "/engine"},
+	{"Lock",   "Lock", "/lock"},
+	{"Stats",  "Stats", "/stats"},
+	{"Anim",   "Anim", "/animlist"},
 	{"Help",   "帮助", "/help"},
 };
 
@@ -244,14 +244,14 @@ struct CustomTemplate {
 constexpr CustomTemplate kCustomTemplates[] = {
 	{"ALT+Y",  touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::Walk) | touch_hud::keyBit(touch_hud::SampKey::Yes), ""},
 	{"ALT+N",  touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::Walk) | touch_hud::keyBit(touch_hud::SampKey::No), ""},
-	{"ALT+跳", touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::Walk) | touch_hud::keyBit(touch_hud::SampKey::Jump), ""},
+	{"ALT+Jump", touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::Walk) | touch_hud::keyBit(touch_hud::SampKey::Jump), ""},
 	{"Q+E",    touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::LookLeft) | touch_hud::keyBit(touch_hud::SampKey::LookRight), ""},
-	{"F+跳",   touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::SecondaryAttack) | touch_hud::keyBit(touch_hud::SampKey::Jump), ""},
-	{"背包",   touch_hud::CustomActionType::ChatCommand, 0, "/inv"},
-	{"引擎",   touch_hud::CustomActionType::ChatCommand, 0, "/engine"},
-	{"锁车",   touch_hud::CustomActionType::ChatCommand, 0, "/lock"},
-	{"状态",   touch_hud::CustomActionType::ChatCommand, 0, "/stats"},
-	{"动作",   touch_hud::CustomActionType::ChatCommand, 0, "/animlist"},
+	{"F+Jump",   touch_hud::CustomActionType::KeyCombo,    touch_hud::keyBit(touch_hud::SampKey::SecondaryAttack) | touch_hud::keyBit(touch_hud::SampKey::Jump), ""},
+	{"Bag",   touch_hud::CustomActionType::ChatCommand, 0, "/inv"},
+	{"Engine",   touch_hud::CustomActionType::ChatCommand, 0, "/engine"},
+	{"Lock",   touch_hud::CustomActionType::ChatCommand, 0, "/lock"},
+	{"Stats",   touch_hud::CustomActionType::ChatCommand, 0, "/stats"},
+	{"Anim",   touch_hud::CustomActionType::ChatCommand, 0, "/animlist"},
 };
 
 const char* controlDisplayName(touch_hud::ControlId id)

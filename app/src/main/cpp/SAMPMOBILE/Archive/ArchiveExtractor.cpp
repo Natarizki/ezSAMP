@@ -9,6 +9,7 @@
 // is not available, and in source code comments of resulting package.
 
 #include "ArchiveExtractor.h"
+#include "../L10n.h"
 
 // 7-Zip C SDK (Public Domain)
 #include "7z.h"
@@ -353,7 +354,7 @@ void extract7zInternal(
 	Byte* lookBuf = static_cast<Byte*>(std::malloc(kLookBufSize));
 	if (!lookBuf) {
 		acc.ok = false;
-		acc.error = "内存分配失败";
+		acc.error = L10N("Out of memory", "内存分配失败");
 		return;
 	}
 	lookStream.buf = lookBuf;
@@ -370,7 +371,7 @@ void extract7zInternal(
 	if (openWRes != 0) {
 		std::free(lookBuf);
 		acc.ok = false;
-		acc.error = "无法打开 .7z 压缩包";
+		acc.error = L10N("Unable to open .7z archive", "无法打开 .7z 压缩包");
 		return;
 	}
 
@@ -379,9 +380,9 @@ void extract7zInternal(
 	if (res != SZ_OK) {
 		if (res == SZ_ERROR_UNSUPPORTED) {
 			acc.passwordRequired = true;
-			acc.error = ".7z 压缩包使用了加密或暂不支持的过滤算法";
+			acc.error = L10N(".7z archive uses encryption or an unsupported filter method", ".7z 压缩包使用了加密或暂不支持的过滤算法");
 		} else {
-			acc.error = ".7z 压缩包损坏或格式无效";
+			acc.error = L10N(".7z archive is corrupt or invalid", ".7z 压缩包损坏或格式无效");
 		}
 		SzArEx_Free(&db, &g_boundedAlloc);
 		File_Close(&archiveStream.file);
@@ -427,11 +428,11 @@ void extract7zInternal(
 			if (res != SZ_OK) {
 				if (res == SZ_ERROR_UNSUPPORTED) {
 					acc.passwordRequired = true;
-					acc.error = ".7z 压缩包设有密码保护或使用了不支持的压缩方法";
+					acc.error = L10N(".7z archive is password-protected or uses an unsupported compression method", ".7z 压缩包设有密码保护或使用了不支持的压缩方法");
 				} else if (res == SZ_ERROR_MEM) {
-					acc.error = ".7z 固实分块超出内存安全上限，请先用文件管理器解压后导入文件夹";
+					acc.error = L10N(".7z solid block exceeds the memory safety limit; extract it with a file manager and import the folder", ".7z 固实分块超出内存安全上限，请先用文件管理器解压后导入文件夹");
 				} else {
-					acc.error = ".7z 解压校验失败";
+					acc.error = L10N(".7z extraction verification failed", ".7z 解压校验失败");
 				}
 				acc.ok = false;
 				break;
@@ -577,9 +578,9 @@ void extractRarInternal(
 			if (openData.OpenResult == ERAR_MISSING_PASSWORD || openData.OpenResult == ERAR_BAD_PASSWORD
 				|| sink.passwordPrompted) {
 				acc.passwordRequired = true;
-				acc.error = ".rar 压缩包设有密码保护";
+				acc.error = L10N(".rar archive is password-protected", ".rar 压缩包设有密码保护");
 			} else {
-				acc.error = "无法读取 .rar 压缩包（文件损坏或分卷缺失）";
+				acc.error = L10N("Unable to read .rar archive (corrupt file or missing volume)", "无法读取 .rar 压缩包（文件损坏或分卷缺失）");
 			}
 			if (hArc) RARCloseArchive(hArc);
 			acc.ok = false;
@@ -590,7 +591,7 @@ void extractRarInternal(
 			RARCloseArchive(hArc);
 			acc.passwordRequired = true;
 			acc.ok = false;
-			acc.error = ".rar 压缩包已加密文件名与内容";
+			acc.error = L10N(".rar archive has encrypted file names and contents", ".rar 压缩包已加密文件名与内容");
 			return;
 		}
 
@@ -605,9 +606,9 @@ void extractRarInternal(
 			if (hdrCode != ERAR_SUCCESS) {
 				if (hdrCode == ERAR_MISSING_PASSWORD || hdrCode == ERAR_BAD_PASSWORD || sink.passwordPrompted) {
 					acc.passwordRequired = true;
-					acc.error = ".rar 压缩包设有密码保护";
+					acc.error = L10N(".rar archive is password-protected", ".rar 压缩包设有密码保护");
 				} else {
-					acc.error = ".rar 条目头损坏";
+					acc.error = L10N(".rar entry header is corrupt", ".rar 条目头损坏");
 				}
 				acc.ok = false;
 				break;
@@ -620,7 +621,7 @@ void extractRarInternal(
 			if ((hdr.Flags & RHDF_ENCRYPTED) != 0) {
 				acc.passwordRequired = true;
 				acc.ok = false;
-				acc.error = ".rar 压缩包设有密码保护";
+				acc.error = L10N(".rar archive is password-protected", ".rar 压缩包设有密码保护");
 				break;
 			}
 
@@ -659,7 +660,7 @@ void extractRarInternal(
 					removeFileQuiet(tmpPath);
 					acc.passwordRequired = true;
 					acc.ok = false;
-					acc.error = ".rar 压缩包设有密码保护";
+					acc.error = L10N(".rar archive is password-protected", ".rar 压缩包设有密码保护");
 					break;
 				}
 				if (procCode == ERAR_SUCCESS && !sink.writeError && flushed && sink.written > 0
@@ -674,7 +675,7 @@ void extractRarInternal(
 					removeFileQuiet(tmpPath);
 					if (procCode != ERAR_SUCCESS && acc.importedFiles == 0) {
 						acc.ok = false;
-						acc.error = ".rar 解压数据校验失败";
+						acc.error = L10N(".rar extraction data verification failed", ".rar 解压数据校验失败");
 						break;
 					}
 					++acc.skippedFiles;
@@ -728,7 +729,7 @@ void extractRarInternal(
 				if (skipCode == ERAR_MISSING_PASSWORD || skipCode == ERAR_BAD_PASSWORD || sink.passwordPrompted) {
 					acc.passwordRequired = true;
 					acc.ok = false;
-					acc.error = ".rar 压缩包设有密码保护";
+					acc.error = L10N(".rar archive is password-protected", ".rar 压缩包设有密码保护");
 					break;
 				}
 			}
@@ -762,7 +763,7 @@ void extractArchiveInternal(
 		extractRarInternal(archivePath, localCacheDir, depth, nestedSeq, acc, onProgress);
 	} else {
 		acc.ok = false;
-		acc.error = "未识别的压缩包文件头";
+		acc.error = L10N("Unrecognized archive header", "未识别的压缩包文件头");
 	}
 }
 
@@ -845,7 +846,7 @@ CacheArchiveResult extractCacheArchive(
 {
 	CacheArchiveResult res{};
 	if (archivePath.empty() || localCacheDir.empty()) {
-		res.error = "无效的压缩包路径或缓存目录";
+		res.error = L10N("Invalid archive path or cache directory", "无效的压缩包路径或缓存目录");
 		return res;
 	}
 	ensureDirExists(localCacheDir);

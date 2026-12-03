@@ -37,7 +37,9 @@ android {
 
     // Native sources are normally compiled here, but Termux packaging reuses the
     // arm64 libraries built by CI and skips the NDK step with -PsampBuildNative=false.
-    def buildNative = project.findProperty("sampBuildNative")?.toString()?.toBoolean() ?: true
+    def buildNative = project.hasProperty("sampBuildNative")
+            ? project.property("sampBuildNative").toString().toBoolean()
+            : true
 
     aaptOptions {
         // The embedded bundle is already deflate-compressed zip data; compressing it
@@ -68,10 +70,9 @@ android {
 
         if (buildNative) {
             ndkVersion "25.1.8937393"
-        }
-
-        ndk {
-            abiFilters.add("arm64-v8a")
+            ndk {
+                abiFilters.add("arm64-v8a")
+            }
         }
     }
 
@@ -133,6 +134,10 @@ android {
             // Extract native .so files to /data/app/.../lib/<abi>/ so AML (GlossHookBranchBL
             // ELF gap scanner) and MonetLoader (elf_scanner) can open libGTASA.so on Android 14+.
             useLegacyPackaging = true
+            if (!buildNative) {
+                // CI-built libraries are arm64-only; skip the stale 32-bit prebuilts.
+                excludes.add("lib/armeabi-v7a/**")
+            }
         }
     }
 
