@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Bass_fx.h"
+#include "bass_fx.h"
 
 #include <stdint.h>
 
