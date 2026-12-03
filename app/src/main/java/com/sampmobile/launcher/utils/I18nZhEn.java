@@ -494,7 +494,7 @@ final class I18nZhEn {
         EN.put("显示正在说话玩家提示", "Show player prompts who are talking");
         EN.put("显示游戏画面底部的任务字幕与提示文本", "Display the mission subtitles and prompt text at the bottom of the game screen");
         EN.put("显示聊天消息时间", "Show chat message time");
-        EN.put("暂无 AML 插件 (.so)\n点击右侧「导入 AML 插件 (.so)」或放入 Android/data/com.sampmobile.launcher/mods/", "No AML plugin (.so) yet\nClick \"Import AML Plugin (.so)\" on the right or put it in Android/data/com.sampmobile.launcher/mods/");
+        EN.put("暂无 AML 插件 (.so)\n点击右侧「导入 AML 插件 (.so)」或放入 Android/data/com.ezsamp.client/mods/", "No AML plugin (.so) yet\nClick \"Import AML Plugin (.so)\" on the right or put it in Android/data/com.ezsamp.client/mods/");
         EN.put("暂无 CLEO 脚本\n点击右侧「导入 CLEO 脚本」或放入 files/cleo/", "No CLEO script yet\nClick \"Import CLEO script\" on the right or put it in files/cleo/");
         EN.put("暂无 Modloader 模组包\n点击右侧「导入皮肤/模型 (IMG+TXD)」或「导入完整 ZIP 模组包」，也可手动放入 files/modloader/", "No Modloader module package yet\nClick \"Import skin/model (IMG+TXD)\" or \"Import complete ZIP module package\" on the right, or you can manually put it into files/modloader/");
         EN.put("暂无 MonetLoader Lua 脚本\n点击右侧「导入 Lua 脚本 (.lua)」或放入 files/monetloader/", "No MonetLoader Lua script yet\nClick \"Import Lua Script (.lua)\" on the right or put it in files/monetloader/");

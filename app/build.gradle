@@ -3,11 +3,6 @@ plugins {
     id "com.joom.paranoid"
 }
 
-if (file("google-services.json").exists()) {
-    apply plugin: "com.google.gms.google-services"
-    apply plugin: "com.google.firebase.crashlytics"
-}
-
 def localProps = new Properties()
 def localPropsFile = rootProject.file("local.properties")
 if (localPropsFile.exists()) {
@@ -56,11 +51,11 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.sampmobile.launcher"
+        applicationId "com.ezsamp.client"
         minSdk 24
         targetSdk 35
         versionCode 10010
-        versionName "1.0.0.109"
+        versionName "1.0.0-ezsamp"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -70,7 +65,6 @@ android {
         ndkVersion "25.1.8937393"
 
         ndk {
-            abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
         }
     }
@@ -141,7 +135,7 @@ android {
 
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            outputFileName = "samp.apk"
+            outputFileName = "ezsamp.apk"
         }
     }
 }
@@ -207,8 +201,6 @@ dependencies {
     implementation(libs.ssp.android)
 
     implementation(libs.paranoid.gradle.plugin)
-
-    implementation(libs.firebase.crashlytics.ndk)
 
     implementation(libs.easypermissions)
     implementation(libs.prdownloader)

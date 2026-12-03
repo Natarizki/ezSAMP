@@ -1,8 +1,8 @@
 project(bass)
 
 file(GLOB INCLUDE_FILES
-        Bass.h
-        Bass_fx.h
+        bass.h
+        bass_fx.h
 )
 file(GLOB SOURCE_FILES
         bass.cpp

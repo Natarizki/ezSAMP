@@ -3,7 +3,6 @@ package com.sampmobile.game.ui;
 import android.util.Log;
 import android.view.MotionEvent;
 
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
 
 import java.io.File;
@@ -129,11 +128,6 @@ public class UI implements Dialog.Listener, Keyboard.Listener, HeightProvider.Li
     }
 
     public void exitGame() {
-        try {
-            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
-        } catch (Throwable ignored) {
-            // FirebaseInitProvider only runs in the main launcher process, not :game.
-        }
         deleteSessionAliveMarker();
         Thread exitWatchdog = new Thread(() -> {
             try {

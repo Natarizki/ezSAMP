@@ -4,7 +4,6 @@ appcompat = "1.7.0"
 constraintlayout = "2.2.0"
 easypermissions = "3.0.0"
 espressoCore = "3.6.1"
-firebaseCrashlyticsNdk = "19.4.0"
 glide = "4.16.0"
 junit = "4.13.2"
 junitVersion = "1.2.1"
@@ -23,7 +22,6 @@ constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayo
 easypermissions = { module = "pub.devrel:easypermissions", version.ref = "easypermissions" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
-firebase-crashlytics-ndk = { module = "com.google.firebase:firebase-crashlytics-ndk", version.ref = "firebaseCrashlyticsNdk" }
 github-glide = { module = "com.github.bumptech.glide:glide", version.ref = "glide" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
