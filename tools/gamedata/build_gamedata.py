@@ -1273,7 +1273,7 @@ def main():
     ap.add_argument(
         "--compress",
         action="store_true",
-        help="Use DEFLATE compression when writing .zip (smaller file, slower build & extraction; default is fast ZIP_STORED)",
+        help="Use DEFLATE compression when writing .zip (64%% smaller download: 2.1 GB -> 767 MiB for the lite pack; slower build & extraction; default is fast ZIP_STORED)",
     )
     args = ap.parse_args()
 

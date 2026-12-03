@@ -51,13 +51,24 @@ on a PC.
 
 ## Publish the data
 
-1. Build the chunked distribution (default 64 MiB chunks):
+1. Build the chunked distribution (default 64 MiB chunks). **Compress the ZIP
+   first** — `build_gamedata.py` stores entries uncompressed by default, which
+   makes the lite pack 2.1 GB instead of 767 MiB:
 
    ```bash
-   python3 tools/gamedata/build_distribution.py \
+   python3 tools/gamedata/recompress_zip.py \
        --zip build/gamedata/gamedata-lite.zip \
+       --out build/gamedata/gamedata-lite-deflate.zip
+
+   python3 tools/gamedata/build_distribution.py \
+       --zip build/gamedata/gamedata-lite-deflate.zip \
        --out build/distribution
    ```
+
+   (If you rebuild from source, pass `--compress` to `build_gamedata.py` and
+   skip the recompress step.) Deflate is verified against every entry CRC and
+   the installer's `ZipInputStream` reads it normally; only extraction is
+   slightly slower, while the download drops from 2.1 GB to 767 MiB.
 
    It writes:
 
@@ -127,10 +138,10 @@ npx wrangler deploy
 
 ## Updating the data later
 
-Rebuild the zip, re-run `build_distribution.py`, then run `deploy.py` again.
-The manifest version is content-derived, so installed clients will see the new
-pack automatically. Rebuild the app only if the version in `app/build.gradle`
-changed.
+Rebuild the zip (ideally with `--compress`, or re-run `recompress_zip.py`), then
+re-run `build_distribution.py` and `deploy.py`. The manifest version is
+content-derived, so installed clients will see the new pack automatically.
+Rebuild the app only if the version in `app/build.gradle` changed.
 
 ## Notes
 

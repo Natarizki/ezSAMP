@@ -23,8 +23,13 @@ Chunk URLs are resolved relative to the manifest URL, so uploading the whole
 output directory under one prefix is enough.
 
 Usage:
-  python3 tools/gamedata/build_distribution.py \
+  # Recompress first if the pack was built with ZIP_STORED (the default):
+  python3 tools/gamedata/recompress_zip.py \
       --zip build/gamedata/gamedata-lite.zip \
+      --out build/gamedata/gamedata-lite-deflate.zip
+
+  python3 tools/gamedata/build_distribution.py \
+      --zip build/gamedata/gamedata-lite-deflate.zip \
       --out build/distribution \
       --chunk-mib 64
 
@@ -38,6 +43,7 @@ import os
 import re
 import shutil
 import sys
+import zipfile
 
 
 def sha256_file(path, limit=None, hasher=None):
@@ -84,6 +90,18 @@ def main():
     src = os.path.abspath(args.zip)
     if not os.path.isfile(src):
         ap.error("zip not found: " + src)
+
+    # ZIP_STORED packs are common (build_gamedata.py defaults to it) and make
+    # the download ~2.7x larger, because most of the data is deflatable.
+    try:
+        with zipfile.ZipFile(src) as zf:
+            files = [i for i in zf.infolist() if not i.is_dir()]
+            if files and all(i.compress_type == zipfile.ZIP_STORED for i in files):
+                print("warning: %s is stored uncompressed; recompress it first:" % src)
+                print("  python3 tools/gamedata/recompress_zip.py --zip %s \\" % src)
+                print("      --out %s.deflate.zip" % src)
+    except zipfile.BadZipFile:
+        ap.error("not a ZIP archive: " + src)
 
     package_id = args.package_id or "gamedata-lite"
     if not re.fullmatch(r"[A-Za-z0-9._-]+", package_id):
