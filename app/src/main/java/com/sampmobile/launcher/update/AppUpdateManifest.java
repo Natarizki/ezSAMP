@@ -15,18 +15,20 @@ import java.util.Set;
  * Uses zero Android-only APIs (no stubbed {@code org.json}) so the exact production parser runs
  * verbatim inside host JVM unit tests as well as on Android.
  *
- * Preset endpoints under {@code open-mp.cn} work directly with overseas static hosting
- * (Cloudflare R2 / Pages / Workers / overseas VPS) without requiring ICP filing.
- * The APK download URL lives inside the JSON rather than in the client binary, so storage
- * providers or mirrors can be swapped at any time without releasing a new client first.
+ * The update feeds live in the ezSAMP GitHub repository, so publishing a release
+ * is enough to make every installed client see it. The APK download URL lives
+ * inside the JSON rather than in the client binary, so mirrors can be added or
+ * swapped at any time without releasing a new client first.
  */
 public final class AppUpdateManifest {
 
     public static final int SCHEMA = 1;
 
-    public static final String DEFAULT_PRIMARY_URL = "https://update.open-mp.cn/android/latest.json";
-    public static final String DEFAULT_FALLBACK_URL = "https://open-mp.cn/update/android/latest.json";
-    public static final String DEFAULT_RELEASE_PAGE = "https://open-mp.cn";
+    // update/latest.json on the main branch of the ezSAMP repository.
+    public static final String DEFAULT_PRIMARY_URL = "https://raw.githubusercontent.com/Natarizki/ezSAMP/main/update/latest.json";
+    // jsDelivr mirrors the same file with a different CDN/region footprint.
+    public static final String DEFAULT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Natarizki/ezSAMP@main/update/latest.json";
+    public static final String DEFAULT_RELEASE_PAGE = "https://github.com/Natarizki/ezSAMP/releases";
 
     public final int schema;
     public final int versionCode;
@@ -68,7 +70,7 @@ public final class AppUpdateManifest {
     /**
      * Resolves the ordered list of manifest URLs to probe.
      * If a build-time override URL is configured (e.g. local test server), it is tried first,
-     * followed by the permanent {@code open-mp.cn} primary and fallback URLs.
+     * followed by the permanent ezSAMP GitHub primary and jsDelivr fallback URLs.
      */
     public static List<String> resolveManifestUrls(String overrideUrl) {
         return resolveManifestUrls(overrideUrl, false);

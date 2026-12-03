@@ -909,7 +909,7 @@ final class I18nZhEn {
         EN.put("--- 系统进程退出记录 (ApplicationExitInfo) ---\n", "--- System process exit records (ApplicationExitInfo) ---\n");
         EN.put("--- 最近异常退出的系统 Trace 摘要 (pid=", "--- System trace summary of recent abnormal exit (pid=");
         EN.put("正在检查更新，请稍候...", "Checking for updates, please wait...");
-        EN.put("暂未检测到更新服务（open-mp.cn 尚未上线或网络异常）", "No update service detected (open-mp.cn is not online yet or the network is unavailable)");
+        EN.put("暂未检测到更新服务（更新源不可用或网络异常）", "No update service available (update source unreachable or network error)");
         EN.put("当前已是最新版本 (v%s)", "You are already on the latest version (v%s)");
         EN.put("当前版本：v%s\n最新版本：v%s", "Current version: v%s\nLatest version: v%s");
         EN.put("\n安装包大小：%s", "\nPackage size: %s");

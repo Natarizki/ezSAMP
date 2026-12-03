@@ -39,10 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Self-contained APK update checker, resumable downloader, SHA-256 verifier,
  * and Android package-installer bridge.
  *
- * Designed to be pre-wired before {@code update.open-mp.cn} goes live:
+ * Checks {@code update/latest.json} in the ezSAMP GitHub repository:
  * silent startup checks fail fast with short timeouts and zero UI interruption
- * while the host is unconfigured, and activate automatically once {@code latest.json}
- * is published.
+ * while no release is published, and activate automatically once {@code latest.json}
+ * is updated.
  */
 public final class AppUpdateManager {
 
@@ -65,7 +65,7 @@ public final class AppUpdateManager {
 
     /**
      * Performs a silent background update check once per launcher process.
-     * Errors (including DNS NXDOMAIN before open-mp.cn is deployed) are ignored quietly.
+     * Errors (offline device, DNS failure, missing manifest) are ignored quietly.
      */
     public static void checkSilently(AppCompatActivity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -126,7 +126,7 @@ public final class AppUpdateManager {
                 if (result == null) {
                     if (!silent) {
                         Toast.makeText(activity,
-                                I18n.tr("暂未检测到更新服务（open-mp.cn 尚未上线或网络异常）"),
+                                I18n.tr("暂未检测到更新服务（更新源不可用或网络异常）"),
                                 Toast.LENGTH_LONG).show();
                         Log.i(TAG, "Manual update check unavailable: " + errMsg);
                     }

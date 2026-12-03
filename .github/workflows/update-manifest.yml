@@ -1,0 +1,35 @@
+name: update-manifest
+
+on:
+  push:
+    paths:
+      - 'update/latest.json'
+      - '.github/workflows/update-manifest.yml'
+  pull_request:
+    paths:
+      - 'update/latest.json'
+      - '.github/workflows/update-manifest.yml'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate latest.json
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          with open('update/latest.json', encoding='utf-8') as f:
+              d = json.load(f)
+          assert d.get('schema') == 1, 'schema must be 1'
+          assert isinstance(d.get('versionCode'), int) and d['versionCode'] > 0, 'versionCode must be a positive integer'
+          assert isinstance(d.get('versionName'), str) and d['versionName'].strip(), 'versionName required'
+          page = d.get('releasePageUrl', '')
+          assert page.startswith('https://'), 'releasePageUrl must be HTTPS'
+          apk = d.get('apkUrl', '')
+          if apk:
+              assert apk.startswith('https://'), 'apkUrl must be HTTPS'
+              assert re.fullmatch(r'[0-9a-f]{64}', d.get('sha256', '')), 'sha256 (64 lowercase hex) required with apkUrl'
+          assert isinstance(d.get('minVersionCode', 0), int)
+          print('update/latest.json OK:', d['versionName'], d['versionCode'])
+          PY

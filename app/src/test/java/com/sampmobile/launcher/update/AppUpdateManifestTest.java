@@ -12,16 +12,16 @@ import static org.junit.Assert.fail;
 public class AppUpdateManifestTest {
 
     @Test
-    public void presetUrlsDefaultToOpenMpCn() {
+    public void presetUrlsDefaultToEzSampRepo() {
         List<String> urls = AppUpdateManifest.resolveManifestUrls("");
         assertEquals(2, urls.size());
-        assertEquals("https://update.open-mp.cn/android/latest.json", urls.get(0));
-        assertEquals("https://open-mp.cn/update/android/latest.json", urls.get(1));
+        assertEquals("https://raw.githubusercontent.com/Natarizki/ezSAMP/main/update/latest.json", urls.get(0));
+        assertEquals("https://cdn.jsdelivr.net/gh/Natarizki/ezSAMP@main/update/latest.json", urls.get(1));
 
-        List<String> overridden = AppUpdateManifest.resolveManifestUrls("https://test.open-mp.cn/latest.json");
+        List<String> overridden = AppUpdateManifest.resolveManifestUrls("https://test.example.com/latest.json");
         assertEquals(3, overridden.size());
-        assertEquals("https://test.open-mp.cn/latest.json", overridden.get(0));
-        assertEquals("https://update.open-mp.cn/android/latest.json", overridden.get(1));
+        assertEquals("https://test.example.com/latest.json", overridden.get(0));
+        assertEquals("https://raw.githubusercontent.com/Natarizki/ezSAMP/main/update/latest.json", overridden.get(1));
     }
 
     @Test

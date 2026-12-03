@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "versionCode": 10010,
+  "versionName": "1.0.0-ezsamp",
+  "minVersionCode": 0,
+  "releasePageUrl": "https://github.com/Natarizki/ezSAMP/releases",
+  "changelogEn": "First public ezSAMP build: English-first UI, arm64 native client, GTA:SA 2.10 data support.",
+  "changelogZh": "首个 ezSAMP 公开版本：英文优先界面、arm64 原生客户端、支持 GTA:SA 2.10 数据。"
+}
