@@ -1,8 +1,8 @@
-# SA-MP Mobile
+# ezSAMP
 
 **[English](README.md) | 简体中文**
 
-面向 **GTA: San Andreas Android v2.10** 的 Android SA-MP 联机客户端（Java 启动器 + C++ 原生库 `libSAMPMOBILE.so`），支持 `arm64-v8a` 与 `armeabi-v7a` 双架构构建。
+**ezSAMP** 是 [SA-MP Mobile](https://github.com/jeffcwj/xiaoniao-samp-mobile) 的一个分支：面向 **GTA: San Andreas Android v2.10** 的 Android SA-MP 联机客户端（Java 启动器 + C++ 原生库 `libSAMPMOBILE.so`）。本分支以 `arm64-v8a` 为主，默认界面语言为英文（仍可在系统中切换为中文），并使用独立的 `com.ezsamp.client` 包名、图标与启动画面。
 
 > 版权、第三方组件与合规声明请参阅 [NOTICE](NOTICE)。
 

@@ -5,6 +5,15 @@ This project's original and modified source code is licensed under the
 GNU General Public License v3.0 (see LICENSE), while preserving upstream
 attributions and third-party license terms (see third_party/licenses/).
 
+Fork Attribution
+----------------
+
+ezSAMP is a fork of "SA-MP Mobile" (jeffcwj/xiaoniao-samp-mobile), which
+itself evolved from "Alyn SA-MP Mobile" (Fiki-io/Alyn-Samp-Mobile). The fork
+changes the application id to com.ezsamp.client, makes English the default UI
+language, adds its own icon/splash, and packages the arm64-v8a native client.
+All original copyright notices remain in place.
+
 Upstream Attribution
 --------------------
 

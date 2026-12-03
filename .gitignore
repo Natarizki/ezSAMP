@@ -27,6 +27,9 @@ app/google-services.json
 # Populated locally via tools/engine/prepare_gtasa.py from your own GTA:SA v2.10 APK (never commit)
 app/src/main/jniLibs/*/libGTASA.so
 app/src/main/jniLibs/*/libImmEmulatorJ.so
+app/src/main/jniLibs/*/libSAMPMOBILE.so
+app/src/main/jniLibs/*/libSAMPArchive.so
+app/src/main/jniLibs/*/libSCAnd.so
 app/src/main/assets/*
 !app/src/main/assets/monetloader_lib.zip
 tools/_so/

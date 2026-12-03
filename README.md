@@ -1,8 +1,8 @@
-# SA-MP Mobile
+# ezSAMP
 
 **English | [简体中文](README.zh-CN.md)**
 
-An Android SA-MP multiplayer client for **GTA: San Andreas Android v2.10** (Java launcher + C++ native library `libSAMPMOBILE.so`), supporting both `arm64-v8a` and `armeabi-v7a` builds.
+**ezSAMP** is an English-first fork of [SA-MP Mobile](https://github.com/jeffcwj/xiaoniao-samp-mobile): an Android SA-MP multiplayer client for **GTA: San Andreas Android v2.10** (Java launcher + C++ native library `libSAMPMOBILE.so`). This fork targets `arm64-v8a`, ships an English UI by default (Chinese is still available as a system/app language), and uses its own `com.ezsamp.client` package, icon and splash.
 
 > See [NOTICE](NOTICE) for copyright, third-party components and compliance information.
 
